@@ -1,48 +1,27 @@
 # Sloperina Switch 2 loader
 
-This is a separate working copy of the Sloperina kaiHEN fork and launcher.
-It is based on the locally tested hotfix sources. The original files remain
-outside this repository for rollback.
+**Status: architecture prototype, not a distributable loader.** No update
+channel or installable release is published from this branch.
 
-## Launch
+The intended design is a Sloperina plugin loaded by **stock kaiHEN**, with no
+changes to kaiHEN HEN or bootstrap. The code currently in `kaihen/` is an
+earlier HEN fork. Its launcher calls private HEN commands, so it does **not**
+meet that design. It is kept here as a reference and rollback point; do not
+install its staged binaries.
 
-Run this fork of kaiHEN and open `sloperina-test.nro` from its homebrew menu.
-Press A to check the installed OoT build and private CodeFS package. Once the
-check succeeds, the loader stays armed without a button chord or a launch
-deadline. Close OoT, then open it normally. An unrelated title or an R launch
-leaves the selection armed for a later normal OoT launch. Reopen the launcher
-to cancel it. An in-progress CodeFS exchange still has a safety timeout.
+## Why the fork cannot simply become a plugin
 
-This fork must be installed through the exploit's kaiHEN deployment path. The
-exploit itself only starts kaiHEN; this repository does not make an arbitrary
-stock or modern loader able to replace compressed CodeFS files.
+Stock plugin startup supplies a plugin with its own SM session and FS root.
+The CodeFS handoff in this prototype also needs Loader gate configuration,
+worker and event handles, an FS process handle, an RO memory reader session,
+and a Loader root. Stock bootstrap passes those to HEN through its private
+`HenGameConfig` and handle transfer, not to plugins. The plugin API does not
+offer an equivalent handoff. See [the boundary analysis](docs/stock-plugin-boundary.md).
 
-## Updates
+The no-button arming behavior and update prompt compiled, and host tests pass,
+but neither was tested on a Switch 2. The update manifest and binaries were
+removed from the default branch after this architecture mismatch was found.
 
-From an idle launcher, press Y to check the repository's `updates/stable.txt`
-over HTTPS. If a newer version is listed, press Y again to download the HEN
-loader, Sloperina module, and launcher. Each binary is checked against the
-manifest's SHA-256 before use. The module replaces only `subsdk1` in the
-user's existing private CodeFS archive. The resulting archive is named by its
-hash, checked on disk, and selected with `current.bin`. Loader and launcher
-files keep `.previous` copies. Restart the console to load the new HEN.
-
-The console needs the existing `kaihen/sloperina-test/current.bin` and matching
-private package. Package contents, game files, and keys never appear in this
-repository or the update channel. Updates are built with
-`tools/prepare_update.py`; publish its four `updates/` files in one Git commit.
-The current release channel is pinned to `JakeButf/ns2jb-gz-loader` on GitHub.
-
-The network updater and new no-chord launch behavior compile and pass host
-control tests, but have not yet been tested on a Switch 2. Treat this as a
-release candidate until the full check, launch, update, and rollback flow is
-verified on hardware.
-
-The loader currently targets Ocarina of Time program `0400486024DEC000`,
-game version 1.0.0, and one verified CodeFS package. It must be adapted and
-tested before use with another game build, kaiHEN release, or exploit chain.
-
-Game files, keys, console addresses, and prepared CodeFS packages are excluded.
-The update channel carries only HEN, Sloperina, and launcher binaries.
-
-The `kaihen/` fork is GPL-2.0-only. See its `LICENSE` and source headers.
+Game files, keys, console addresses, and prepared CodeFS packages are not in
+this repository. The historical `kaihen/` fork is GPL-2.0-only; see its
+`LICENSE` and source headers.
