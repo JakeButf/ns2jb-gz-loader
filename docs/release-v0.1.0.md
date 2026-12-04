@@ -22,5 +22,6 @@ then launch OoT normally. The full instructions are in the README.
 
 The plugin and launcher compile, and the package verifier passes against the
 existing private package. Plugin startup and game launch have not yet been
-verified on a console. The GitHub update manifest is not active in this
-release, so the launcher's `Y` check currently reports it unavailable.
+verified on a console. The GitHub update manifest publishes this version, so
+the launcher's `Y` check reports that it is current. Later versions can use
+the same channel.

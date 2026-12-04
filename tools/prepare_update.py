@@ -38,8 +38,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "updates",
                         help="Staging directory; defaults to the repository update channel")
     args = parser.parse_args()
-    if args.version <= 2026120400:
-        raise ValueError("Version must exceed the launcher's built-in version")
+    if args.version < 2026120400:
+        raise ValueError("Version must not precede the launcher's built-in version")
     inputs = {"sloperina-loader.nso": args.plugin, "subsdk1": args.module,
               "sloperina-test.nro": args.launcher}
     metadata = {name: inspect(path, name) for name, path in inputs.items()}

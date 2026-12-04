@@ -54,11 +54,11 @@ replacing only its module, then stages the new package and binaries. Restart
 the console to load the updated plugin; reopen the launcher and press `A` to
 arm the new package. Updates are disabled while a package is armed.
 
-The `Y` update prompt is implemented, but **the update channel is not active**
-in this first release. It will report that the manifest is unavailable. After
-console validation, the release maintainer can generate `updates/stable.txt`
-and its three public artifacts with `tools/prepare_update.py`; game code must
-not enter `updates/`.
+The first release includes `updates/stable.txt` and its three public artifacts.
+Pressing `Y` checks that manifest and reports that v0.1.0 is current. A later
+version can be installed from the same prompt after confirmation. Release
+maintainers generate the manifest and artifacts with `tools/prepare_update.py`;
+game code must not enter `updates/`.
 
 See [the stock plugin integration notes](docs/stock-plugin-boundary.md).
 The [stock LayeredFS documentation](https://github.com/ouncebrew/kaihen/blob/main/layeredfs/README.md)
