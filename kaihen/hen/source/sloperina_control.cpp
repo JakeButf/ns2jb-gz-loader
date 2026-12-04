@@ -13,8 +13,6 @@ namespace {
 constexpr Result BadTest = MAKERESULT(Module_Libnx, LibnxError_BadInput);
 constexpr Result ExpiredTest = KERNELRESULT(TimedOut);
 constexpr u64 PrepareTimeoutNs = 120000000000ull;
-constexpr u64 ReadyTimeoutNs = 300000000000ull;
-constexpr u64 ArmTimeoutNs = 60000000000ull;
 constexpr char TestLog[] = "/kaihen/sloperina-test/last-status.txt";
 
 bool expired(u64 since, u64 duration) {
@@ -161,21 +159,14 @@ Result GameArm::prepareTest(u64 caller_pid, const SloperinaTestRequest& request)
     return rc;
 }
 
-Result GameArm::armTest(u64 caller_pid, const SloperinaTestRequest& request) {
-    if (!testRequest(caller_pid, request) || state_ != State::WaitExit ||
-        caller_pid != status_.process_id || caller_pid != test_status_.owner_pid ||
-        test_status_.state != SloperinaTest_Ready || !test_package_ ||
-        expired(test_ready_tick_, ReadyTimeoutNs)) return BadTest;
-    const Result rc = verifyTestOriginal(test_storage_mask_);
-    if (R_FAILED(rc)) { failTest(rc); return rc; }
-    test_arm_tick_ = armGetSystemTick();
-    test_chord_released_ = false;
-    testEvent(SloperinaTest_Armed);
-    return 0;
+Result GameArm::armTest(u64, const SloperinaTestRequest&) {
+    // Command ID remains reserved for old clients. Prepare now arms on success.
+    return BadTest;
 }
 
 Result GameArm::cancelTest(u64 caller_pid, const SloperinaTestRequest& request) {
-    if (!testRequest(caller_pid, request) || caller_pid != test_status_.owner_pid ||
+    if (!testRequest(caller_pid, request) ||
+        (caller_pid != test_status_.owner_pid && test_status_.state != SloperinaTest_Armed) ||
         test_selected_ || test_exchange_attempted_ || state_ != State::WaitExit ||
         (test_status_.state != SloperinaTest_Preparing && test_status_.state != SloperinaTest_Ready &&
          test_status_.state != SloperinaTest_Armed)) return BadTest;
@@ -196,12 +187,11 @@ void GameArm::stepTest() {
         if (progress == sloperina::CandidateVerifier::State::Failed) failTest(test_verifier_.result());
         else if (progress == sloperina::CandidateVerifier::State::Ready) {
             test_ready_tick_ = armGetSystemTick();
-            testEvent(SloperinaTest_Ready);
+            // Verification is the one user action. Keep this selection until
+            // OoT launches, the user cancels it, or HEN exits.
+            test_status_.owner_pid = 0;
+            testEvent(SloperinaTest_Armed);
         }
-    } else if (test_status_.state == SloperinaTest_Ready) {
-        if (!processExists(test_status_.owner_pid) || expired(test_ready_tick_, ReadyTimeoutNs)) failTest(ExpiredTest);
-    } else if (test_status_.state == SloperinaTest_Armed && expired(test_arm_tick_, ArmTimeoutNs)) {
-        failTest(ExpiredTest);
     }
 }
 

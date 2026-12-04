@@ -100,7 +100,6 @@ void setup(GameArm& arm, State state = State::WaitRequest) {
     arm.test_storage_mask_ = 1u << Storage;
     arm.test_selected_ = true;
     arm.test_launch_tick_ = host::state.now;
-    arm.test_arm_tick_ = host::state.now;
     arm.state_ = state;
     arm.started_ = true;
     host::state.parked = state == State::WaitRequest;
@@ -195,14 +194,21 @@ int main() {
         assert(host::state.opens==opens && !host::state.exchanges && !host::state.parked);
     });
     for (unsigned mismatch = 0; mismatch < 3; ++mismatch) {
-        test("wrong title/storage restores without exchange", [mismatch](GameArm& arm) {
+        test("wrong title or storage restores without exchange", [mismatch](GameArm& arm) {
             setup(arm);
             makeRequest(sloperina::Profile.program_id + (mismatch == 0 ? 1 : 0),
                         mismatch == 1 ? NcmStorageId_GameCard : mismatch == 2 ? 255 : Storage);
             ounce::snapshot_queue.push_back({}); ounce::snapshot_queue.push_back({First});
             arm.step();
-            assert(arm.state_ == State::WaitProcess && arm.test_status_.state == SloperinaTest_Failed);
-            assert(!host::state.exchanges && host::state.closes == 1 && !arm.test_package_);
+            assert(arm.state_ == State::WaitProcess);
+            assert(!host::state.exchanges);
+            if (mismatch == 0) {
+                assert(arm.test_status_.state == SloperinaTest_Armed && arm.test_package_);
+                assert(!host::state.closes);
+            } else {
+                assert(arm.test_status_.state == SloperinaTest_Failed && !arm.test_package_);
+                assert(host::state.closes == 1);
+            }
         });
     }
     for (bool in_flight : {false, true}) {
@@ -221,14 +227,25 @@ int main() {
             assert(arm.test_status_.state == SloperinaTest_Failed && !host::state.in_flight);
         });
     }
-    test("unrelated request does not renew the absolute launch deadline", [](GameArm& arm) {
-        setup(arm); makeRequest(1);
-        host::state.now += TestLaunchTimeoutNs - 1;
+    test("armed selection has no deadline before the next request", [](GameArm& arm) {
+        setup(arm); arm.test_launch_tick_ = 0; host::state.ready = false;
+        host::state.now += 24ull * 60 * 60 * 1000000000ull;
+        arm.step();
+        assert(arm.state_ == State::WaitRequest && arm.test_status_.state == SloperinaTest_Launching);
+        assert(arm.test_package_ && !host::state.closes && !host::state.exchanges);
+        assert(!arm.test_launch_tick_);
+        host::state.ready = true;
         ounce::snapshot_queue.push_back({}); ounce::snapshot_queue.push_back({First});
-        arm.step(); assert(arm.state_ == State::WaitRequest && !host::state.exchanges);
-        ++host::state.now; arm.step();
-        assert(arm.state_ == State::WaitProcess && arm.test_status_.state == SloperinaTest_Failed);
-        assert(host::state.closes == 1 && !host::state.exchanges);
+        arm.step();
+        assert(arm.status_.mounts == 1 && arm.test_launch_tick_ == host::state.now);
+    });
+    test("R launch keeps Sloperina armed for a later normal launch", [](GameArm& arm) {
+        setup(arm); host::state.buttons = HidNpadButton_R;
+        ounce::snapshot_queue.push_back({}); ounce::snapshot_queue.push_back({First});
+        arm.step();
+        assert(arm.state_ == State::WaitProcess && !arm.test_selected_);
+        assert(arm.test_status_.state == SloperinaTest_Armed && arm.test_package_);
+        assert(!host::state.exchanges && !host::state.closes);
     });
     for (unsigned failure = 0; failure < 5; ++failure) {
         test("pre-exchange native failure closes donor after confirmed recovery", [failure](GameArm& arm) {
@@ -288,13 +305,12 @@ int main() {
         assert(arm.test_package_ && !host::state.closes);
     });
     for (bool policy_ready : {false, true}) {
-        test("plain R consumes test arm and follows existing ordinary path", [policy_ready](GameArm& arm) {
+        test("armed selection needs no button at idle", [policy_ready](GameArm& arm) {
             setup(arm, State::WaitForInput); arm.test_selected_ = false;
             arm.test_status_.state = SloperinaTest_Armed; arm.policy_ready_ = policy_ready;
-            host::state.buttons = HidNpadButton_R; arm.step();
-            assert(arm.state_ == (policy_ready ? State::ParkGate : State::WaitProcess));
-            assert(!arm.test_selected_ && !arm.test_package_ && host::state.closes == 1);
-            assert(arm.capture_pending_ == !policy_ready);
+            arm.step();
+            assert(arm.state_ == State::ParkGate && arm.test_selected_);
+            assert(arm.test_package_ && !host::state.closes && !arm.test_launch_tick_);
         });
     }
     for (u64 buttons : {u64(HidNpadButton_L), u64(HidNpadButton_L | HidNpadButton_R)}) {
@@ -310,37 +326,35 @@ int main() {
             });
         }
     }
-    test("old ZL plus R follows ordinary hbmenu path and consumes arm", [](GameArm& arm) {
+    test("held buttons are not needed to park the checked launch", [](GameArm& arm) {
         setup(arm, State::WaitForInput); arm.test_selected_ = false;
         arm.test_status_.state = SloperinaTest_Armed; arm.policy_ready_ = true;
         host::state.buttons = HidNpadButton_ZL | HidNpadButton_R; arm.step();
-        assert(arm.state_ == State::ParkGate && !arm.test_selected_);
-        assert(!arm.test_package_ && host::state.closes == 1 && !host::state.original_reads);
+        assert(arm.state_ == State::ParkGate && arm.test_selected_);
+        assert(arm.test_package_ && !host::state.closes && host::state.original_reads == 3);
     });
-    test("armed chord requires release and rechecks original before parking", [](GameArm& arm) {
+    test("verified selection parks automatically with no button transition", [](GameArm& arm) {
         setup(arm, State::WaitForInput); arm.test_selected_ = false;
-        arm.test_status_.state = SloperinaTest_Armed; arm.test_chord_released_ = false;
-        host::state.buttons = HidNpadButton_L; arm.step();
-        assert(arm.state_ == State::WaitForInput && !host::state.original_reads);
-        host::state.buttons = 0; arm.step(); assert(arm.test_chord_released_);
-        host::state.buttons = HidNpadButton_L; arm.step();
+        arm.test_status_.state = SloperinaTest_Armed;
+        arm.step();
         assert(arm.state_ == State::ParkGate && arm.test_selected_ && !host::state.parked);
         assert(host::state.original_reads == 3 && !host::state.closes && host::state.opens == 1);
+        assert(!arm.test_launch_tick_);
     });
     test("original identity recheck failure leaves Loader unparked", [](GameArm& arm) {
         setup(arm, State::WaitForInput); arm.test_selected_ = false;
-        arm.test_status_.state = SloperinaTest_Armed; arm.test_chord_released_ = true;
+        arm.test_status_.state = SloperinaTest_Armed;
         host::state.original_result = host::IoError;
-        host::state.buttons = HidNpadButton_L; arm.step();
+        arm.step();
         assert(arm.state_ == State::WaitForInput && arm.test_status_.state == SloperinaTest_Failed);
         assert(!host::state.parked && !host::state.exchanges && host::state.closes == 1);
     });
     for (unsigned mismatch : {1u, 2u}) {
         test("original main/NPDM digest mismatch prevents parking", [mismatch](GameArm& arm) {
             setup(arm, State::WaitForInput); arm.test_selected_ = false;
-            arm.test_status_.state = SloperinaTest_Armed; arm.test_chord_released_ = true;
+            arm.test_status_.state = SloperinaTest_Armed;
             host::state.original_hash_mismatch = mismatch;
-            host::state.buttons = HidNpadButton_L; arm.step();
+            arm.step();
             assert(arm.state_ == State::WaitForInput && arm.test_status_.state == SloperinaTest_Failed);
             assert(!host::state.parked && !host::state.exchanges && host::state.closes == 1);
         });

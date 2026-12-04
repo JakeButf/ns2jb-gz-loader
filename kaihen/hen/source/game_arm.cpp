@@ -301,19 +301,14 @@ Result GameArm::openPackage() {
 }
 
 Result GameArm::waitForInput() {
-    const InputChoice input = sampleR();
-    if (input == InputChoice::Released) test_chord_released_ = true;
-    if (input == InputChoice::TestPressed) {
-        // An unarmed chord never falls through to the ordinary R override.
-        if (test_status_.state != SloperinaTest_Armed || !test_chord_released_ ||
-            !test_package_) return 0;
-        test_chord_released_ = false;
+    if (test_status_.state == SloperinaTest_Armed) {
+        // The launcher may have exited long ago. Park only when no application
+        // is running; the next CodeFS request identifies its title.
+        if (!test_package_) return 0;
         u64 running_pid = 0;
         const Result running = pmdmntGetApplicationProcessId(&running_pid);
-        if (running != ProcessNotFound) {
-            failTest(R_FAILED(running) ? running : UnexpectedState);
-            return 0;
-        }
+        if (running == 0) return 0;
+        if (running != ProcessNotFound) return R_FAILED(running) ? running : 0;
         // Read original content only while Loader is unparked. The decoded
         // mount below must also name the verified title and storage.
         const Result checked = verifyTestOriginal(test_storage_mask_);
@@ -321,18 +316,17 @@ Result GameArm::waitForInput() {
         current_mount_ = test_mount_;
         mount_.emplace(*memory_, current_mount_);
         test_selected_ = true;
-        test_launch_tick_ = armGetSystemTick();
+        test_launch_tick_ = 0;
         testEvent(SloperinaTest_Launching);
         flushTestLog();
         state_ = State::ParkGate;
         status_.phase = HenGamePhase_Parking;
         return 0;
     }
+    const InputChoice input = sampleR();
     if (input != InputChoice::Pressed) {
         return 0;
     }
-    // A deliberate ordinary R launch consumes an outstanding test arm.
-    if (test_status_.state == SloperinaTest_Armed) failTest(UnexpectedState);
 
     if (!policy_ready_) {
         // The first R launch stays stock. PM identifies the running title,
@@ -472,7 +466,7 @@ Result GameArm::receiveGameMount() {
     Result rc = 0;
     // No PM or filesystem service request is made while Loader is parked.
     // restoreGate retains its owner and retries if the receipt is pending.
-    if (test_selected_ && armGetSystemTick() - test_launch_tick_ >=
+    if (test_selected_ && test_launch_tick_ && armGetSystemTick() - test_launch_tick_ >=
         armNsToTicks(TestLaunchTimeoutNs)) {
         return restoreGate(KERNELRESULT(TimedOut), State::WaitProcess);
     }
@@ -481,6 +475,7 @@ Result GameArm::receiveGameMount() {
         rc = gate_->pending(ready);
         if (R_FAILED(rc)) return restoreGate(rc);
         if (!ready) return 0;
+        if (test_selected_ && !test_launch_tick_) test_launch_tick_ = armGetSystemTick();
         trace_.write(GameTracePoint_RequestReady, 0, status_.mounts);
 
         rc = mount_->snapshot(before_step_, before_step_count_);
@@ -531,8 +526,27 @@ Result GameArm::receiveGameMount() {
     if (!matching) {
         return 0;
     }
-    if (test_selected_ && (title != sloperina::Profile.program_id || storage >= 32 ||
-        !(test_storage_mask_ & (1u << storage)))) {
+    if (test_selected_ && status_.mounts == 0 && sampleR() == InputChoice::Pressed) {
+        // R keeps the ordinary homebrew-menu launch available. The checked
+        // Sloperina package stays armed for a later normal OoT launch.
+        test_selected_ = false;
+        testEvent(SloperinaTest_Armed);
+        active_title_ = title;
+        active_storage_ = storage;
+        if (!policy_ready_) {
+            capture_pending_ = true;
+        }
+        return restoreGate(0, State::WaitProcess);
+    }
+    if (test_selected_ && title != sloperina::Profile.program_id) {
+        // An unrelated launch does not consume the pending OoT selection.
+        test_selected_ = false;
+        testEvent(SloperinaTest_Armed);
+        active_title_ = title;
+        active_storage_ = storage;
+        return restoreGate(0, State::WaitProcess);
+    }
+    if (test_selected_ && (storage >= 32 || !(test_storage_mask_ & (1u << storage)))) {
         active_title_ = title;
         active_storage_ = storage;
         return restoreGate(UnexpectedState, State::WaitProcess);

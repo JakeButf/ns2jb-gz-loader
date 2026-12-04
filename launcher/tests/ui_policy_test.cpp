@@ -14,8 +14,8 @@ int main() {
     assert(action(0) == Action::None);
     assert(action(A) == Action::Prepare);
     status.state = SloperinaTest_Ready;
-    assert(action(0) == Action::None); // Never automatically arms.
-    assert(action(A) == Action::Arm);
+    assert(action(0) == Action::None); // HEN arms after verification.
+    assert(action(A) == Action::None);
     assert(action(A, false, 99) == Action::None);
     assert(action(A | B) == Action::Cancel); // Cancellation wins.
     assert(action(A, true) == Action::None);
@@ -26,7 +26,7 @@ int main() {
         status.state = state;
         assert(action(A) == Action::None);
         assert(action(B) == Action::Cancel);
-        assert(action(B, false, 99) == Action::None);
+        assert(action(B, false, 99) == (state == SloperinaTest_Armed ? Action::Cancel : Action::None));
     }
     for (uint32_t state : {SloperinaTest_Launching, SloperinaTest_Running,
                           SloperinaTest_RecoveryRequired}) {

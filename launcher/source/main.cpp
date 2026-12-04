@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui_policy.hpp"
+#include "updater.hpp"
 
 namespace {
 constexpr u64 PollIntervalNs = 250000000ull;
@@ -13,7 +14,7 @@ const char* stateName(u32 state) {
     switch (state) {
     case SloperinaTest_Idle: return "Check files";
     case SloperinaTest_Preparing: return "Checking files";
-    case SloperinaTest_Ready: return "Ready to launch";
+    case SloperinaTest_Ready: return "Finishing checks";
     case SloperinaTest_Armed: return "Launch enabled";
     case SloperinaTest_Launching: return "Launch in progress";
     case SloperinaTest_Running: return "Launch in progress";
@@ -24,20 +25,17 @@ const char* stateName(u32 state) {
     }
 }
 
-void launchInstructions(bool enabled) {
-    printf(enabled ? "Complete these steps within 60 seconds of enabling:\n"
-                   : "After enabling, complete these steps within 60 seconds:\n");
+void launchInstructions() {
+    printf("The next normal OoT launch loads Sloperina. There is no launch deadline.\n");
     printf("  1. HOME -> highlight OoT -> X -> Close.\n");
-    printf("  2. Release L and R for at least 2 seconds.\n");
-    printf("  3. Hold L for at least 2 seconds BEFORE opening OoT.\n");
-    printf("     Keep holding L while OoT opens.\n\n");
-    printf("R opens the homebrew menu.\n");
+    printf("  2. Open OoT normally, without holding a button.\n\n");
+    printf("R still opens the homebrew menu.\n");
     printf("In game: R + push the right stick down opens Sloperina.\n");
 }
 
 void draw(const SloperinaTestStatus* status, Result transportResult,
           const char* message, bool uncertain, bool pending, u64 callerPid,
-          bool details) {
+          bool details, const char* updateMessage, bool updateAvailable) {
     printf("\x1b[2J\x1b[HSloperina GZ\nOcarina of Time 1.0.0\n\n");
     if (uncertain) printf("Launch stopped: status could not be confirmed.\n");
     else if (pending) printf("Please wait...\n");
@@ -59,8 +57,7 @@ void draw(const SloperinaTestStatus* status, Result transportResult,
     } else {
         const bool owned = status->owner_pid == callerPid && callerPid != 0;
         if (!owned && (status->state == SloperinaTest_Preparing ||
-                       status->state == SloperinaTest_Ready ||
-                       status->state == SloperinaTest_Armed)) {
+                       status->state == SloperinaTest_Ready)) {
             printf("This launch belongs to another app session.\n");
             printf("Use HOME to close OoT, then reopen the homebrew menu.\n");
         } else switch (status->state) {
@@ -74,12 +71,11 @@ void draw(const SloperinaTestStatus* status, Result transportResult,
             printf("Keep this app open while the files are checked.\nB: Cancel\n");
             break;
         case SloperinaTest_Ready:
-            printf("A: Enable launch   B: Cancel\n\n");
-            launchInstructions(false);
+            printf("Finishing verification...\nB: Cancel\n");
             break;
         case SloperinaTest_Armed:
-            printf("One launch is enabled.\n\n");
-            launchInstructions(true);
+            printf("One OoT launch is ready.\n\n");
+            launchInstructions();
             printf("\nB: Cancel\n");
             break;
         case SloperinaTest_Launching:
@@ -95,6 +91,12 @@ void draw(const SloperinaTestStatus* status, Result transportResult,
             printf("\nPLUS: Back to homebrew menu (keeps OoT open)\n");
     }
 
+    if (updateMessage) printf("\n%s\n", updateMessage);
+    if (updateAvailable) printf("Y: Install the checked update\n");
+    else if (status && (status->state == SloperinaTest_Idle ||
+                        status->state == SloperinaTest_Completed ||
+                        status->state == SloperinaTest_Failed))
+        printf("Y: Check GitHub for loader and Sloperina updates\n");
     printf("\nX: %s details\n", details ? "Hide" : "Show");
     if (details) {
         printf("\n--- Details ---\nProgram: 0400486024DEC000\n");
@@ -120,7 +122,6 @@ Result sendAction(Service* hen, test_ui::Action action, u64 generation) {
     u32 command = 0;
     switch (action) {
     case test_ui::Action::Prepare: command = SloperinaTestCommand_Prepare; break;
-    case test_ui::Action::Arm: command = SloperinaTestCommand_Arm; break;
     case test_ui::Action::Cancel: command = SloperinaTestCommand_Cancel; break;
     default: return MAKERESULT(Module_Libnx, LibnxError_BadInput);
     }
@@ -147,6 +148,9 @@ int main(int argc, char** argv) {
     bool connected = R_SUCCEEDED(rc);
     bool valid = false, uncertain = false, mutationSent = false, pending = false;
     bool redraw = true, details = false;
+    bool updateAvailable = false;
+    updater::Manifest updateManifest;
+    const char* updateMessage = nullptr;
     SloperinaTestStatus status = {};
     const char* message = connected ? "Connecting to launcher..."
         : "The required kaiHEN session is unavailable. Reopen from the homebrew menu.";
@@ -183,6 +187,30 @@ int main(int argc, char** argv) {
         const u64 down = padGetButtonsDown(&pad);
         // Details is presentation only, including while commands are paused.
         if (down & HidNpadButton_X) { details = !details; redraw = true; }
+        const bool mayUpdate = valid && !uncertain && !pending &&
+            (status.state == SloperinaTest_Idle || status.state == SloperinaTest_Completed ||
+             status.state == SloperinaTest_Failed);
+        if ((down & HidNpadButton_Y) && mayUpdate) {
+            if (updateAvailable) {
+                printf("\nDownloading and verifying update...\n");
+                consoleUpdate(nullptr);
+                const char* error = nullptr;
+                if (updater::install(updateManifest, error))
+                    updateMessage = "Updated on SD. Restart the console to load the new loader. Reopen this launcher to use its new version.";
+                else updateMessage = error;
+                updateAvailable = false;
+            } else {
+                printf("\nChecking GitHub...\n");
+                consoleUpdate(nullptr);
+                const char* error = nullptr;
+                if (!updater::check(updateManifest, error)) updateMessage = error;
+                else if (updater::newer(updateManifest)) {
+                    updateMessage = "An update is available. Press Y again to download and install it.";
+                    updateAvailable = true;
+                } else updateMessage = "Already on the latest published version.";
+            }
+            redraw = true;
+        }
         u32 buttons = 0;
         if (down & HidNpadButton_A) buttons |= test_ui::A;
         if (down & HidNpadButton_B) buttons |= test_ui::B;
@@ -202,13 +230,13 @@ int main(int argc, char** argv) {
                 valid = false;
                 pending = true;
                 message = action == test_ui::Action::Prepare ? "Checking files..."
-                    : action == test_ui::Action::Arm ? "Enabling one launch..."
                     : "Cancelling launch...";
             }
             redraw = true;
         }
         if (redraw) {
-            draw(valid ? &status : nullptr, rc, message, uncertain, pending, callerPid, details);
+            draw(valid ? &status : nullptr, rc, message, uncertain, pending, callerPid,
+                 details, updateMessage, updateAvailable && mayUpdate);
             redraw = false;
         }
         consoleUpdate(nullptr);

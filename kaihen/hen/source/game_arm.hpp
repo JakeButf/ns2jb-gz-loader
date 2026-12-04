@@ -135,12 +135,10 @@ class GameArm {
     SloperinaTestStatus test_status_ = {SloperinaTestMagic, SloperinaTestVersion};
     u32 test_storage_mask_ = 0;
     u64 test_ready_tick_ = 0;
-    u64 test_arm_tick_ = 0;
     u64 test_launch_tick_ = 0;
     bool test_selected_ = false;
     bool test_exchange_attempted_ = false;
     bool test_exchange_succeeded_ = false;
     bool test_drop_after_restore_ = false;
-    bool test_chord_released_ = false;
     bool test_log_pending_ = false;
 };

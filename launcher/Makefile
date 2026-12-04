@@ -17,7 +17,7 @@ CXXFLAGS := $(ARCH) -std=gnu++20 -O2 -Wall -Wextra -Werror \
     -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS := $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections -Wl,-Map,$(OUTPUT).map
 NROFLAGS := --icon=$(APP_ICON) --nacp=$(OUTPUT).nacp
-OFILES := $(OUT)/main.o
+OFILES := $(OUT)/main.o $(OUT)/updater.o
 LIBPATHS := -L$(LIBNX)/lib
 LIBS := -lnx
 LD := $(PREFIX)g++
@@ -31,6 +31,9 @@ $(OUT):
 	mkdir -p $@
 
 $(OUT)/main.o: source/main.cpp source/ui_policy.hpp ../kaihen/common/sloperina_test.h | $(OUT)
+	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/updater.o: source/updater.cpp source/updater.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 $(OUTPUT).elf: $(OFILES)

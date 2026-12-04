@@ -12,3 +12,9 @@ dist/
 *.log
 *.keys
 current.bin
+validation/
+*.lst
+!updates/
+!updates/hen-main
+!updates/subsdk1
+!updates/sloperina-test.nro

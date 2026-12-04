@@ -7,7 +7,7 @@ namespace test_ui {
 constexpr uint64_t ProgramId = 0x0400486024dec000ull;
 constexpr uint64_t FreshStatusNs = 1000000000ull;
 enum Buttons : uint32_t { A = 1, B = 2, Plus = 4 };
-enum class Action { None, Prepare, Arm, Cancel, Exit };
+enum class Action { None, Prepare, Cancel, Exit };
 
 inline bool validStatus(const SloperinaTestStatus& status) {
     return status.magic == SloperinaTestMagic &&
@@ -32,9 +32,9 @@ inline Action chooseAction(const SloperinaTestStatus* status, uint32_t down,
         nowNs - lastStatusNs > FreshStatusNs) return Action::None;
     const bool owned = status->owner_pid == callerPid && callerPid != 0;
     if (down & B) {
-        return owned && (status->state == SloperinaTest_Preparing ||
-                        status->state == SloperinaTest_Ready ||
-                        status->state == SloperinaTest_Armed)
+        return (owned && (status->state == SloperinaTest_Preparing ||
+                          status->state == SloperinaTest_Ready)) ||
+                        status->state == SloperinaTest_Armed
                    ? Action::Cancel : Action::None;
     }
     if (!(down & A)) return Action::None;
@@ -43,8 +43,6 @@ inline Action chooseAction(const SloperinaTestStatus* status, uint32_t down,
     case SloperinaTest_Completed:
     case SloperinaTest_Failed:
         return Action::Prepare;
-    case SloperinaTest_Ready:
-        return owned ? Action::Arm : Action::None;
     default:
         return Action::None;
     }
