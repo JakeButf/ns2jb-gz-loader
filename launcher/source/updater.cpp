@@ -19,10 +19,10 @@ namespace updater {
 namespace {
 constexpr char Host[] = "raw.githubusercontent.com";
 constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/";
-constexpr char Directory[] = "sdmc:/kaihen/sloperina-test/";
-constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-test/update-version.txt";
+constexpr char Directory[] = "sdmc:/kaihen/sloperina-gz/";
+constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-gz/update-version.txt";
 constexpr char PluginPath[] = "sdmc:/kaihen/plugins/sloperina-loader.nso";
-constexpr char LauncherPath[] = "sdmc:/switch/sloperina-test.nro";
+constexpr char LauncherPath[] = "sdmc:/switch/sloperina-gz.nro";
 constexpr u64 BuiltVersion = 2026120400ull;
 constexpr size_t MaxManifest = 1024;
 constexpr size_t MaxPlugin = 4 * 1024 * 1024;
@@ -348,7 +348,7 @@ bool install(const Manifest& manifest, const char*& error) {
     if (!download(net, "subsdk1", manifest.module, MaxModule, module) ||
         std::memcmp(module.data(), "NSO0", 4)) return false;
     error = "Launcher download failed its SHA-256 check.";
-    if (!download(net, "sloperina-test.nro", manifest.launcher, MaxLauncher, launcher) ||
+    if (!download(net, "sloperina-gz.nro", manifest.launcher, MaxLauncher, launcher) ||
         launcher.size() < 0x20 || std::memcmp(launcher.data()+0x10, "NRO0", 4)) return false;
     // The current selection is a private archive assembled from the user's
     // game. Keep it on the console; only the public module is downloaded.
@@ -391,7 +391,7 @@ bool install(const Manifest& manifest, const char*& error) {
     }
     error = "Could not stage the updated launcher.";
     if (!atomicReplace(LauncherPath, launcher)) {
-        restorePrevious("sdmc:/kaihen/sloperina-test/current.bin");
+        restorePrevious("sdmc:/kaihen/sloperina-gz/current.bin");
         restorePrevious(PluginPath);
         return false;
     }
@@ -400,7 +400,7 @@ bool install(const Manifest& manifest, const char*& error) {
     error = "Could not record the update version.";
     if (!atomicReplace(VersionPath, version_bytes)) {
         restorePrevious(LauncherPath);
-        restorePrevious("sdmc:/kaihen/sloperina-test/current.bin");
+        restorePrevious("sdmc:/kaihen/sloperina-gz/current.bin");
         restorePrevious(PluginPath);
         return false;
     }

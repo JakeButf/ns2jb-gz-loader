@@ -12,7 +12,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 MAX = {"sloperina-loader.nso": 4 * 1024 * 1024,
        "subsdk1": 16 * 1024 * 1024,
-       "sloperina-test.nro": 4 * 1024 * 1024}
+       "sloperina-gz.nro": 4 * 1024 * 1024}
 
 
 def inspect(path: Path, name: str) -> tuple[int, str]:
@@ -41,7 +41,7 @@ def main() -> None:
     if args.version < 2026120400:
         raise ValueError("Version must not precede the launcher's built-in version")
     inputs = {"sloperina-loader.nso": args.plugin, "subsdk1": args.module,
-              "sloperina-test.nro": args.launcher}
+              "sloperina-gz.nro": args.launcher}
     metadata = {name: inspect(path, name) for name, path in inputs.items()}
     target = args.output.resolve()
     target.mkdir(parents=True, exist_ok=True)
@@ -51,7 +51,7 @@ def main() -> None:
             raise ValueError(f"{name}: copy verification failed")
     lines = ["SLOPERINA-UPDATE-2", f"version={args.version}"]
     for name, key in (("sloperina-loader.nso", "plugin"), ("subsdk1", "module"),
-                      ("sloperina-test.nro", "launcher")):
+                      ("sloperina-gz.nro", "launcher")):
         size, digest = metadata[name]
         lines += [f"{key}_size={size}", f"{key}_sha256={digest}"]
     (target / "stable.txt").write_text("\n".join(lines) + "\n", encoding="ascii")

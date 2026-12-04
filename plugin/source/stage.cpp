@@ -14,12 +14,12 @@ namespace {
 constexpr Result Invalid = MAKERESULT(Module_Libnx, LibnxError_BadInput);
 constexpr Result IoError = MAKERESULT(Module_Libnx, LibnxError_IoError);
 constexpr Result Conflict = MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
-constexpr char PrivateDir[] = "sdmc:/kaihen/sloperina-test/";
-constexpr char Current[] = "sdmc:/kaihen/sloperina-test/current.bin";
-constexpr char Active[] = "sdmc:/kaihen/sloperina-test/layeredfs-active.bin";
+constexpr char PrivateDir[] = "sdmc:/kaihen/sloperina-gz/";
+constexpr char Current[] = "sdmc:/kaihen/sloperina-gz/current.bin";
+constexpr char Active[] = "sdmc:/kaihen/sloperina-gz/layeredfs-active.bin";
 constexpr char Destination[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp";
 constexpr char Temp[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp.tmp";
-constexpr char Backup[] = "sdmc:/kaihen/sloperina-test/layeredfs-previous.nsp";
+constexpr char Backup[] = "sdmc:/kaihen/sloperina-gz/layeredfs-previous.nsp";
 constexpr u64 MaxPackage = 96ull * 1024 * 1024;
 constexpr char BuildId[] = "33fa6c2c23848282a77e8b88a0a93f4887c55920000000000000000000000000";
 struct FileSpec { const char* name; u64 size; const char* sha; };

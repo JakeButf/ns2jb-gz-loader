@@ -27,12 +27,16 @@ to a compressed `main` file.
 
 Download `sloperina-stock-kaihen-v0.1.0.zip` from the release and copy its
 `kaihen/` and `switch/` folders to the SD root. It installs
-`/kaihen/plugins/sloperina-loader.nso` and `/switch/sloperina-test.nro`.
+`/kaihen/plugins/sloperina-loader.nso` and `/switch/sloperina-gz.nro`.
+If you installed an earlier copy of this release, cancel an armed package
+before replacing the files, move your private `current.bin` and matching
+SHA-named `.nsp` to `/kaihen/sloperina-gz/`, and remove the old launcher file.
+The `Y` prompt treats both copies as v0.1.0, so use the ZIP for this correction.
 Use a kaiHEN build with plugin and LayeredFS support. The exploit is only the
 entry point; this release does not include or alter it.
 
 Put the `current.bin` descriptor and matching SHA-named `.nsp` package built
-from **your own OoT 1.0.0 game** in `/kaihen/sloperina-test/`. Run
+from **your own OoT 1.0.0 game** in `/kaihen/sloperina-gz/`. Run
 `python3 tools/verify_private_package.py <package-directory>` before copying
 the private package. The release does not contain game files, a private
 package, or a tool to extract your game. Restart kaiHEN to load the plugin.
