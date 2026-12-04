@@ -21,11 +21,11 @@ constexpr char Host[] = "raw.githubusercontent.com";
 constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/";
 constexpr char Directory[] = "sdmc:/kaihen/sloperina-test/";
 constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-test/update-version.txt";
-constexpr char HenPath[] = "sdmc:/kaihen/bin/hen/main";
+constexpr char PluginPath[] = "sdmc:/kaihen/plugins/sloperina-loader.nso";
 constexpr char LauncherPath[] = "sdmc:/switch/sloperina-test.nro";
 constexpr u64 BuiltVersion = 2026120400ull;
 constexpr size_t MaxManifest = 1024;
-constexpr size_t MaxHen = 4 * 1024 * 1024;
+constexpr size_t MaxPlugin = 4 * 1024 * 1024;
 constexpr size_t MaxModule = 16 * 1024 * 1024;
 constexpr size_t MaxLauncher = 4 * 1024 * 1024;
 constexpr size_t MaxPackage = 96 * 1024 * 1024;
@@ -83,7 +83,7 @@ bool parseManifest(const std::vector<u8>& bytes, Manifest& out) {
     if (bytes.empty() || bytes.size() > MaxManifest || bytes.back() != '\n') return false;
     const std::string data(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     if (data.find('\r') != std::string::npos || data.find('\0') != std::string::npos) return false;
-    const char* names[] = {"SLOPERINA-UPDATE-1", "version", "hen_size", "hen_sha256",
+    const char* names[] = {"SLOPERINA-UPDATE-2", "version", "plugin_size", "plugin_sha256",
                            "module_size", "module_sha256", "launcher_size", "launcher_sha256"};
     std::string lines[8];
     size_t begin = 0;
@@ -101,10 +101,10 @@ bool parseManifest(const std::vector<u8>& bytes, Manifest& out) {
     }
     Manifest value;
     if (!parseNumber(lines[1], value.version) ||
-        !parseNumber(lines[2], value.hen.size) || !hex(lines[3].c_str(), value.hen.sha256, 32) ||
+        !parseNumber(lines[2], value.plugin.size) || !hex(lines[3].c_str(), value.plugin.sha256, 32) ||
         !parseNumber(lines[4], value.module.size) || !hex(lines[5].c_str(), value.module.sha256, 32) ||
         !parseNumber(lines[6], value.launcher.size) || !hex(lines[7].c_str(), value.launcher.sha256, 32)) return false;
-    if (value.version < BuiltVersion || value.hen.size < 0x100 || value.hen.size > MaxHen ||
+    if (value.version < BuiltVersion || value.plugin.size < 0x100 || value.plugin.size > MaxPlugin ||
         value.module.size < 0x100 || value.module.size > MaxModule ||
         value.launcher.size < 0x100 || value.launcher.size > MaxLauncher) return false;
     out = value;
@@ -273,8 +273,10 @@ bool packageUpdate(const std::vector<u8>& old, const std::vector<u8>& module,
             offset > old.size()-data || size > old.size()-data-offset ||
             std::strlen(names[i]) + 1 > data-160-name_offset ||
             std::memcmp(old.data()+160+name_offset, names[i], std::strlen(names[i])+1)) return false;
-        if (data + offset != end) return false;
-        end += static_cast<size_t>(size);
+        const size_t begin = data + static_cast<size_t>(offset);
+        if (begin < end || begin-end > 15 || begin%16) return false;
+        for (size_t gap=end; gap<begin; ++gap) if (old[gap]) return false;
+        end = begin + static_cast<size_t>(size);
         if (i == 5) module_start = data + static_cast<size_t>(offset);
     }
     if (end != old.size() || module_start + module.size() > MaxPackage) return false;
@@ -339,9 +341,9 @@ bool install(const Manifest& manifest, const char*& error) {
     TlsGet net;
     error = "Could not start HTTPS.";
     if (!net.start()) return false;
-    std::vector<u8> hen, module, launcher;
+    std::vector<u8> plugin, module, launcher;
     error = "Loader download failed its SHA-256 check.";
-    if (!download(net, "hen-main", manifest.hen, MaxHen, hen) || std::memcmp(hen.data(), "NSO0", 4)) return false;
+    if (!download(net, "sloperina-loader.nso", manifest.plugin, MaxPlugin, plugin) || std::memcmp(plugin.data(), "NSO0", 4)) return false;
     error = "Sloperina download failed its SHA-256 check.";
     if (!download(net, "subsdk1", manifest.module, MaxModule, module) ||
         std::memcmp(module.data(), "NSO0", 4)) return false;
@@ -381,16 +383,16 @@ bool install(const Manifest& manifest, const char*& error) {
     std::memcpy(descriptor.data()+24, manifest.module.sha256, 32);
     std::memcpy(descriptor.data()+56, next_digest, 32);
     error = "Could not stage the updated loader.";
-    if (!atomicReplace(HenPath, hen)) return false;
+    if (!atomicReplace(PluginPath, plugin)) return false;
     error = "Could not select the updated Sloperina package.";
     if (!atomicReplace(std::string(Directory)+"current.bin", descriptor)) {
-        restorePrevious(HenPath);
+        restorePrevious(PluginPath);
         return false;
     }
     error = "Could not stage the updated launcher.";
     if (!atomicReplace(LauncherPath, launcher)) {
         restorePrevious("sdmc:/kaihen/sloperina-test/current.bin");
-        restorePrevious(HenPath);
+        restorePrevious(PluginPath);
         return false;
     }
     const std::string version = std::to_string(manifest.version) + "\n";
@@ -399,7 +401,7 @@ bool install(const Manifest& manifest, const char*& error) {
     if (!atomicReplace(VersionPath, version_bytes)) {
         restorePrevious(LauncherPath);
         restorePrevious("sdmc:/kaihen/sloperina-test/current.bin");
-        restorePrevious(HenPath);
+        restorePrevious(PluginPath);
         return false;
     }
     error = nullptr;

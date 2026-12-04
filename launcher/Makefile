@@ -30,7 +30,7 @@ all: $(OUTPUT).nro
 $(OUT):
 	mkdir -p $@
 
-$(OUT)/main.o: source/main.cpp source/ui_policy.hpp ../kaihen/common/sloperina_test.h | $(OUT)
+$(OUT)/main.o: source/main.cpp ../plugin/source/protocol.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 $(OUT)/updater.o: source/updater.cpp source/updater.hpp | $(OUT)

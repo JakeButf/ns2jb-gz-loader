@@ -15,6 +15,6 @@ current.bin
 validation/
 *.lst
 !updates/
-!updates/hen-main
+!updates/sloperina-loader.nso
 !updates/subsdk1
 !updates/sloperina-test.nro

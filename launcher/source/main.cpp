@@ -1,248 +1,164 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <switch.h>
 #include <kaihen.h>
+#include <switch/crypto/sha256.h>
 #include <inttypes.h>
-#include <stdio.h>
-#include <string.h>
-#include "ui_policy.hpp"
+#include <cstdio>
+#include <cstring>
+#include <initializer_list>
+#include "../../plugin/source/protocol.hpp"
 #include "updater.hpp"
 
 namespace {
-constexpr u64 PollIntervalNs = 250000000ull;
+constexpr u64 Program = 0x0400486024dec000ull;
+constexpr Result BadGame = MAKERESULT(Module_Libnx, LibnxError_BadInput);
+constexpr u8 BuildId[32] = {0x33,0xfa,0x6c,0x2c,0x23,0x84,0x82,0x82,0xa7,0x7e,0x8b,0x88,0xa0,0xa9,0x3f,0x48,0x87,0xc5,0x59,0x20};
+constexpr u8 HeaderSha[32] = {0x9f,0x61,0x1e,0x9d,0x0f,0x11,0xc3,0x02,0x89,0xfc,0x43,0x9a,0x83,0xb8,0x95,0x34,0x7e,0x48,0xb1,0x73,0x96,0x93,0xab,0x1c,0x26,0x68,0x5b,0xb5,0x15,0xaf,0x31,0x3d};
+constexpr u8 NpdmSha[32] = {0x19,0x91,0x74,0x7d,0x18,0xbc,0x9f,0x3c,0xdc,0x0e,0x5d,0xc9,0xe6,0x3f,0xf0,0x0a,0x0a,0x28,0xe5,0x57,0xb5,0x77,0x1b,0xc5,0xb2,0xf4,0xd1,0xb1,0x04,0x22,0x60,0x96};
 
-const char* stateName(u32 state) {
-    switch (state) {
-    case SloperinaTest_Idle: return "Check files";
-    case SloperinaTest_Preparing: return "Checking files";
-    case SloperinaTest_Ready: return "Finishing checks";
-    case SloperinaTest_Armed: return "Launch enabled";
-    case SloperinaTest_Launching: return "Launch in progress";
-    case SloperinaTest_Running: return "Launch in progress";
-    case SloperinaTest_Completed: return "Session ended";
-    case SloperinaTest_Failed: return "Launch stopped";
-    case SloperinaTest_RecoveryRequired: return "Needs attention";
-    default: return "Unknown state";
-    }
+Result readExact(FsFileSystem* fs, const char* name, void* data, u64 size, bool exact) {
+    FsFile file = {};
+    Result rc = fsFsOpenFile(fs,name,FsOpenMode_Read,&file);
+    if (R_FAILED(rc)) return rc;
+    s64 actual = 0;
+    rc = fsFileGetSize(&file,&actual);
+    if (R_SUCCEEDED(rc) && (actual < static_cast<s64>(size) || (exact && actual != static_cast<s64>(size)))) rc = BadGame;
+    u64 received = 0;
+    if (R_SUCCEEDED(rc)) rc = fsFileRead(&file,0,data,size,FsReadOption_None,&received);
+    if (R_SUCCEEDED(rc) && received != size) rc = BadGame;
+    fsFileClose(&file);
+    return rc;
 }
 
-void launchInstructions() {
-    printf("The next normal OoT launch loads Sloperina. There is no launch deadline.\n");
-    printf("  1. HOME -> highlight OoT -> X -> Close.\n");
-    printf("  2. Open OoT normally, without holding a button.\n\n");
-    printf("R still opens the homebrew menu.\n");
-    printf("In game: R + push the right stick down opens Sloperina.\n");
+Result inspectStorage(Handle root, u8 storage) {
+    Service loader = {};
+    serviceCreate(&loader,root);
+    loader.own_handle = false;
+    const struct { u8 attributes; u8 storage; u64 program; } request = {1,storage,Program};
+    u8 info[0x1a4] = {};
+    FsFileSystem fs = {};
+    Result rc = serviceDispatchIn(&loader,0,request,
+        .buffer_attrs = {SfBufferAttr_HipcMapAlias | SfBufferAttr_Out},
+        .buffers = {{info,sizeof(info)}},
+        .out_num_objects = 1, .out_objects = &fs.s);
+    if (R_FAILED(rc)) return rc;
+    u8 header[0x100] = {}, npdm[1828] = {}, sha[32] = {};
+    rc = readExact(&fs,"/main",header,sizeof(header),false);
+    if (R_SUCCEEDED(rc)) {
+        sha256CalculateHash(sha,header,sizeof(header));
+        if (std::memcmp(header,"NSO0",4) || std::memcmp(header+0x40,BuildId,32) ||
+            std::memcmp(sha,HeaderSha,32)) rc = BadGame;
+    }
+    if (R_SUCCEEDED(rc)) rc = readExact(&fs,"/main.npdm",npdm,sizeof(npdm),true);
+    if (R_SUCCEEDED(rc)) {
+        sha256CalculateHash(sha,npdm,sizeof(npdm));
+        if (std::memcmp(sha,NpdmSha,32)) rc = BadGame;
+    }
+    fsFsClose(&fs);
+    return rc;
 }
 
-void draw(const SloperinaTestStatus* status, Result transportResult,
-          const char* message, bool uncertain, bool pending, u64 callerPid,
-          bool details, const char* updateMessage, bool updateAvailable) {
-    printf("\x1b[2J\x1b[HSloperina GZ\nOcarina of Time 1.0.0\n\n");
-    if (uncertain) printf("Launch stopped: status could not be confirmed.\n");
-    else if (pending) printf("Please wait...\n");
-    else if (status) printf("%s\n", stateName(status->state));
-    if (status && R_FAILED(status->result))
-        printf("Launcher error: 0x%08" PRIx32 "\n", status->result);
-    if (R_FAILED(transportResult))
-        printf("Request error: 0x%08" PRIx32 "\n", transportResult);
-    printf("\n");
-
-    if (uncertain) {
-        printf("%s\n", message);
-        printf("Use HOME to close OoT. No more launch commands will be sent.\n");
-        printf("PLUS is unavailable until this app is closed.\n");
-    } else if (pending) {
-        printf("%s\nWaiting for confirmation; controls are paused.\n", message);
-    } else if (!status) {
-        printf("%s\n\nPLUS: Back to homebrew menu\n", message);
-    } else {
-        const bool owned = status->owner_pid == callerPid && callerPid != 0;
-        if (!owned && (status->state == SloperinaTest_Preparing ||
-                       status->state == SloperinaTest_Ready)) {
-            printf("This launch belongs to another app session.\n");
-            printf("Use HOME to close OoT, then reopen the homebrew menu.\n");
-        } else switch (status->state) {
-        case SloperinaTest_Idle:
-        case SloperinaTest_Completed:
-        case SloperinaTest_Failed:
-            printf("A: Check files\n\n");
-            printf("Checks your installed game version and Sloperina files.\n");
-            break;
-        case SloperinaTest_Preparing:
-            printf("Keep this app open while the files are checked.\nB: Cancel\n");
-            break;
-        case SloperinaTest_Ready:
-            printf("Finishing verification...\nB: Cancel\n");
-            break;
-        case SloperinaTest_Armed:
-            printf("One OoT launch is ready.\n\n");
-            launchInstructions();
-            printf("\nB: Cancel\n");
-            break;
-        case SloperinaTest_Launching:
-        case SloperinaTest_Running:
-        case SloperinaTest_RecoveryRequired:
-            printf("Do not repeat the launch.\n");
-            printf("Use HOME if you need to close the game.\n");
-            break;
-        default:
-            break;
-        }
-        if (test_ui::safeExit(status, false))
-            printf("\nPLUS: Back to homebrew menu (keeps OoT open)\n");
+Result inspectGame(Service* hen) {
+    Handle root = INVALID_HANDLE;
+    Result rc = henGetLoaderRoot(hen,&root);
+    if (R_FAILED(rc)) return rc;
+    Result last = BadGame;
+    for (u8 storage : {u8(NcmStorageId_BuiltInUser),u8(NcmStorageId_SdCard),u8(NcmStorageId_GameCard)}) {
+        const Result candidate = inspectStorage(root,storage);
+        if (R_SUCCEEDED(candidate)) { last = 0; break; }
+        last = candidate;
     }
-
-    if (updateMessage) printf("\n%s\n", updateMessage);
-    if (updateAvailable) printf("Y: Install the checked update\n");
-    else if (status && (status->state == SloperinaTest_Idle ||
-                        status->state == SloperinaTest_Completed ||
-                        status->state == SloperinaTest_Failed))
-        printf("Y: Check GitHub for loader and Sloperina updates\n");
-    printf("\nX: %s details\n", details ? "Hide" : "Show");
-    if (details) {
-        printf("\n--- Details ---\nProgram: 0400486024DEC000\n");
-        printf("Request result: 0x%08" PRIx32 "\n", transportResult);
-        if (status) {
-            printf("State: %" PRIu32 "   Generation: %" PRIu64 "\n", status->state, status->generation);
-            printf("Native result: 0x%08" PRIx32 "   HEN phase: %" PRIu32 "\n", status->result, status->game_phase);
-            printf("Verified bytes: %" PRIu64 " / %" PRIu64 "   File: %" PRIu32 "\n",
-                   status->processed, status->total, status->file_index);
-            printf("Owner PID: %" PRIu64 "   This PID: %" PRIu64 "\n", status->owner_pid, callerPid);
-            if (status->state == SloperinaTest_Running)
-                printf("Package handoff does not confirm Sloperina initialization.\n");
-        } else printf("No confirmed current status.\n");
-    }
+    svcCloseHandle(root);
+    return last;
 }
 
-Result readStatus(Service* hen, SloperinaTestStatus* status) {
-    *status = {};
-    return serviceDispatchOut(hen, SloperinaTestCommand_Status, *status);
+Result readStatus(Service* plugin, sloperina_plugin::Reply& reply) {
+    reply = {};
+    Result rc = serviceDispatchOut(plugin,sloperina_plugin::Status,reply);
+    if (R_SUCCEEDED(rc) && (reply.magic != sloperina_plugin::Magic ||
+        reply.version != sloperina_plugin::Version || reply.state > sloperina_plugin::Failed)) rc = BadGame;
+    return rc;
 }
 
-Result sendAction(Service* hen, test_ui::Action action, u64 generation) {
-    u32 command = 0;
-    switch (action) {
-    case test_ui::Action::Prepare: command = SloperinaTestCommand_Prepare; break;
-    case test_ui::Action::Cancel: command = SloperinaTestCommand_Cancel; break;
-    default: return MAKERESULT(Module_Libnx, LibnxError_BadInput);
-    }
-    const SloperinaTestRequest request = {
-        SloperinaTestMagic, SloperinaTestVersion, generation,
-    };
-    return serviceDispatchIn(hen, command, request);
+void draw(const sloperina_plugin::Reply& status, Result rc, const char* message,
+          const char* update_message, bool update_available) {
+    std::printf("\x1b[2J\x1b[HSloperina GZ | OoT 1.0.0\n\n");
+    if (R_FAILED(rc)) std::printf("Plugin unavailable (0x%08" PRIx32 ").\n",rc);
+    else if (status.state == sloperina_plugin::Armed) {
+        std::printf("Ready. The next normal OoT launch loads Sloperina.\n");
+        std::printf("Close OoT with HOME, then open it normally. No button or time limit.\n");
+    } else if (status.state == sloperina_plugin::Failed)
+        std::printf("Last check failed (0x%08" PRIx32 ").\n",status.result);
+    else std::printf("Ready to check and arm.\n");
+    if (message) std::printf("\n%s\n",message);
+    if (status.state != sloperina_plugin::Armed) std::printf("\nA: Check files and arm\n");
+    if (status.state == sloperina_plugin::Armed) std::printf("B: Cancel\n");
+    if (status.state != sloperina_plugin::Armed)
+        std::printf("Y: %s GitHub update\n",update_available ? "Install checked" : "Check for");
+    std::printf("PLUS: Exit\n");
+    if (update_message) std::printf("\n%s\n",update_message);
 }
 } // namespace
 
-int main(int argc, char** argv) {
-    NX_IGNORE_ARG(argc);
-    NX_IGNORE_ARG(argv);
+int main(int, char**) {
     if (!consoleInit(nullptr)) return 1;
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    PadState pad;
-    padInitializeDefault(&pad);
-
-    Service ro = {}, hen = {};
-    u64 callerPid = 0;
-    Result rc = svcGetProcessId(&callerPid, CUR_PROCESS_HANDLE);
-    if (R_SUCCEEDED(rc)) rc = kaihenGetRoSession(&ro);
-    if (R_SUCCEEDED(rc)) rc = kaihenOpenHomebrewSession(&ro, &hen);
-    bool connected = R_SUCCEEDED(rc);
-    bool valid = false, uncertain = false, mutationSent = false, pending = false;
-    bool redraw = true, details = false;
-    bool updateAvailable = false;
-    updater::Manifest updateManifest;
-    const char* updateMessage = nullptr;
-    SloperinaTestStatus status = {};
-    const char* message = connected ? "Connecting to launcher..."
-        : "The required kaiHEN session is unavailable. Reopen from the homebrew menu.";
-    u64 lastStatusNs = 0, nextPollNs = 0;
-
+    padConfigureInput(1,HidNpadStyleSet_NpadStandard);
+    PadState pad; padInitializeDefault(&pad);
+    Service ro = {}, hen = {}, plugin = {};
+    Result rc = kaihenGetRoSession(&ro);
+    if (R_SUCCEEDED(rc)) rc = kaihenOpenHomebrewSession(&ro,&hen);
+    if (R_SUCCEEDED(rc)) {
+        HenPluginName name = {};
+        std::memcpy(name.name,"sloperina-loader",sizeof("sloperina-loader"));
+        rc = henOpenPlugin(&hen,&name,&plugin);
+    }
+    sloperina_plugin::Reply status = {};
+    if (R_SUCCEEDED(rc)) rc = readStatus(&plugin,status);
+    updater::Manifest manifest;
+    bool available = false, redraw = true;
+    const char* message = nullptr;
+    const char* update_message = nullptr;
     while (appletMainLoop()) {
-        const u64 nowNs = armTicksToNs(armGetSystemTick());
-        if (connected && nowNs >= nextPollNs) {
-            nextPollNs = nowNs + PollIntervalNs;
-            SloperinaTestStatus fresh = {};
-            const Result poll = readStatus(&hen, &fresh);
-            if (R_FAILED(poll) || !test_ui::validStatus(fresh)) {
-                rc = R_FAILED(poll) ? poll : MAKERESULT(Module_Libnx, LibnxError_BadInput);
-                uncertain = uncertain || mutationSent;
-                valid = false;
-                // No reconnect or automatic command retry. A failed protocol
-                // check before mutation is an unsupported setup, safe to exit.
-                connected = false;
-                message = mutationSent ? "The launch state could not be confirmed."
-                    : "This app needs its matching kaiHEN launcher build.";
-                redraw = true;
-            } else {
-                if (!valid || memcmp(&fresh, &status, sizeof(status)) != 0) redraw = true;
-                status = fresh;
-                valid = true;
-                pending = false;
-                lastStatusNs = nowNs;
-                if (status.state == SloperinaTest_RecoveryRequired) uncertain = true;
-                if (!mutationSent) message = "Connected.";
-            }
-        }
-
         padUpdate(&pad);
         const u64 down = padGetButtonsDown(&pad);
-        // Details is presentation only, including while commands are paused.
-        if (down & HidNpadButton_X) { details = !details; redraw = true; }
-        const bool mayUpdate = valid && !uncertain && !pending &&
-            (status.state == SloperinaTest_Idle || status.state == SloperinaTest_Completed ||
-             status.state == SloperinaTest_Failed);
-        if ((down & HidNpadButton_Y) && mayUpdate) {
-            if (updateAvailable) {
-                printf("\nDownloading and verifying update...\n");
-                consoleUpdate(nullptr);
-                const char* error = nullptr;
-                if (updater::install(updateManifest, error))
-                    updateMessage = "Updated on SD. Restart the console to load the new loader. Reopen this launcher to use its new version.";
-                else updateMessage = error;
-                updateAvailable = false;
-            } else {
-                printf("\nChecking GitHub...\n");
-                consoleUpdate(nullptr);
-                const char* error = nullptr;
-                if (!updater::check(updateManifest, error)) updateMessage = error;
-                else if (updater::newer(updateManifest)) {
-                    updateMessage = "An update is available. Press Y again to download and install it.";
-                    updateAvailable = true;
-                } else updateMessage = "Already on the latest published version.";
-            }
+        if (down & HidNpadButton_Plus) break;
+        if (R_SUCCEEDED(rc) && status.state != sloperina_plugin::Armed && (down & HidNpadButton_A)) {
+            message = "Checking the installed game and private package...";
+            draw(status,rc,message,update_message,available); consoleUpdate(nullptr);
+            rc = inspectGame(&hen);
+            if (R_SUCCEEDED(rc)) rc = serviceDispatchOut(&plugin,sloperina_plugin::Prepare,status);
+            if (R_SUCCEEDED(rc)) rc = readStatus(&plugin,status);
+            message = R_FAILED(rc) ? "Check failed. OoT was not armed."
+                : status.state == sloperina_plugin::Failed ? "Private package verification failed. OoT was not armed." : nullptr;
             redraw = true;
         }
-        u32 buttons = 0;
-        if (down & HidNpadButton_A) buttons |= test_ui::A;
-        if (down & HidNpadButton_B) buttons |= test_ui::B;
-        if (down & HidNpadButton_Plus) buttons |= test_ui::Plus;
-        const auto action = test_ui::chooseAction(valid ? &status : nullptr,
-            buttons, callerPid, uncertain || pending, nowNs, lastStatusNs);
-        if (action == test_ui::Action::Exit) break;
-        if (action != test_ui::Action::None) {
-            mutationSent = true;
-            rc = sendAction(&hen, action, status.generation);
-            if (R_FAILED(rc)) {
-                uncertain = true;
-                message = "The command did not complete successfully. It will not be retried.";
-            } else {
-                // Disable another action until a subsequent scheduled read
-                // confirms its resulting state and generation.
-                valid = false;
-                pending = true;
-                message = action == test_ui::Action::Prepare ? "Checking files..."
-                    : "Cancelling launch...";
-            }
+        if (R_SUCCEEDED(rc) && status.state == sloperina_plugin::Armed && (down & HidNpadButton_B)) {
+            rc = serviceDispatchOut(&plugin,sloperina_plugin::Cancel,status);
+            if (R_SUCCEEDED(rc)) rc = readStatus(&plugin,status);
+            message = R_FAILED(rc) ? "Cancel failed. Check the active package before launching." : nullptr;
             redraw = true;
         }
-        if (redraw) {
-            draw(valid ? &status : nullptr, rc, message, uncertain, pending, callerPid,
-                 details, updateMessage, updateAvailable && mayUpdate);
-            redraw = false;
+        if (R_SUCCEEDED(rc) && status.state != sloperina_plugin::Armed && (down & HidNpadButton_Y)) {
+            const char* error = nullptr;
+            if (available) {
+                update_message = "Downloading and verifying update...";
+                draw(status,rc,message,update_message,available); consoleUpdate(nullptr);
+                if (updater::install(manifest,error))
+                    update_message = "Updated. Restart the console for the new plugin, then reopen the launcher and press A.";
+                else update_message = error;
+                available = false;
+            } else if (!updater::check(manifest,error)) update_message = error;
+            else if (updater::newer(manifest)) {
+                update_message = "Update available. Press Y again to install.";
+                available = true;
+            } else update_message = "Already on the latest published version.";
+            redraw = true;
         }
+        if (redraw) { draw(status,rc,message,update_message,available); redraw = false; }
         consoleUpdate(nullptr);
     }
+    if (serviceIsActive(&plugin)) serviceClose(&plugin);
     if (serviceIsActive(&hen)) serviceClose(&hen);
-    // ro is a borrowed service override and must not be closed.
     consoleExit(nullptr);
     return 0;
 }

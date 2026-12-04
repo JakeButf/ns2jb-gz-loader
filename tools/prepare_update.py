@@ -10,8 +10,7 @@ from pathlib import Path
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "updates"
-MAX = {"hen-main": 4 * 1024 * 1024,
+MAX = {"sloperina-loader.nso": 4 * 1024 * 1024,
        "subsdk1": 16 * 1024 * 1024,
        "sloperina-test.nro": 4 * 1024 * 1024}
 
@@ -33,27 +32,30 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, type=int,
                         help="Monotonic version, e.g. 2026120401")
-    parser.add_argument("--hen", required=True, type=Path)
+    parser.add_argument("--plugin", required=True, type=Path)
     parser.add_argument("--module", required=True, type=Path)
     parser.add_argument("--launcher", required=True, type=Path)
+    parser.add_argument("--output", type=Path, default=ROOT / "updates",
+                        help="Staging directory; defaults to the repository update channel")
     args = parser.parse_args()
     if args.version <= 2026120400:
         raise ValueError("Version must exceed the launcher's built-in version")
-    inputs = {"hen-main": args.hen, "subsdk1": args.module,
+    inputs = {"sloperina-loader.nso": args.plugin, "subsdk1": args.module,
               "sloperina-test.nro": args.launcher}
     metadata = {name: inspect(path, name) for name, path in inputs.items()}
-    TARGET.mkdir(exist_ok=True)
+    target = args.output.resolve()
+    target.mkdir(parents=True, exist_ok=True)
     for name, path in inputs.items():
-        shutil.copyfile(path, TARGET / name)
-        if inspect(TARGET / name, name) != metadata[name]:
+        shutil.copyfile(path, target / name)
+        if inspect(target / name, name) != metadata[name]:
             raise ValueError(f"{name}: copy verification failed")
-    lines = ["SLOPERINA-UPDATE-1", f"version={args.version}"]
-    for name, key in (("hen-main", "hen"), ("subsdk1", "module"),
+    lines = ["SLOPERINA-UPDATE-2", f"version={args.version}"]
+    for name, key in (("sloperina-loader.nso", "plugin"), ("subsdk1", "module"),
                       ("sloperina-test.nro", "launcher")):
         size, digest = metadata[name]
         lines += [f"{key}_size={size}", f"{key}_sha256={digest}"]
-    (TARGET / "stable.txt").write_text("\n".join(lines) + "\n", encoding="ascii")
-    print(TARGET / "stable.txt")
+    (target / "stable.txt").write_text("\n".join(lines) + "\n", encoding="ascii")
+    print(target / "stable.txt")
 
 
 if __name__ == "__main__":

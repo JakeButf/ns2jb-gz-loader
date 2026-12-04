@@ -1,34 +1,44 @@
-# Stock plugin boundary
+# Stock plugin integration
 
 Target: a separate NSO in `/kaihen/plugins`, loaded by unmodified kaiHEN, that
-prepares Sloperina and arms the next normal OoT launch without a button chord.
+checks the user's private Sloperina package and arms the next normal OoT launch.
 
-The existing HEN fork performs the handoff by parking Loader's wait, reading
-the pending CodeFS request, and exchanging the domain object for a verified
-private package. Its `GameArm` receives `HenGameConfig`, two batches of copied
-handles, a Loader root, and a bootstrap process handle before starting. The
-bootstrap builds those values from its exploit input and transfers them in
-`kaihen/bootstrap/source/main.cpp` (`_launchArmGame`). The HEN implementation
-consumes them in `kaihen/hen/source/game_arm.cpp` (`configure`, `adoptHandles0`,
-`adoptHandles1`, `adoptLoaderRoot`, `start`).
+The old fork parked Loader's wait and exchanged a CodeFS domain object. That
+required `HenGameConfig`, worker and event handles, an FS process handle, an RO
+reader session, and Loader gate metadata transferred privately from bootstrap
+to HEN. Stock plugins do not receive those values, so that code cannot simply
+be linked into a plugin.
 
-The stock plugin runtime gives an NSO its own SM proxy session and FS root,
-plus an optional control session for launcher IPC. It does not give the plugin
-Loader gate metadata, the waiter's worker/event handles, the FS process handle,
-or the private RO reader session. The relevant contract is
-`kaihen/libkaihen/include/kaihen/plugin.h` and `libkaihen/PLUGINS.md`.
+Current stock kaiHEN offers a simpler path: LayeredFS reads a title's
+`sdmc:/kaihen/contents/<folder-id>/exefs.nsp` when the game launches. Its
+ExeFS view uses the game's signed `main.npdm` and serves the package's code
+members. OoT's Switch 2 folder is `0400486024dec000`. A plugin can verify the
+existing private Sloperina PFS0 archive, copy it to that location atomically,
+and leave it armed without a button chord or launch deadline. The next normal
+OoT launch uses it. The package is made from the user's own game and never
+ships in the public repo.
 
-The public HEN homebrew protocol can clone the Loader root (`GetLoaderRoot`),
-but that is only one of the inputs the handoff needs. It has no command to
-transfer the gate configuration or to ask HEN to arm a plugin-supplied CodeFS
-package for a normal launch. `kaihen/libkaihen/include/kaihen/protocol.h`
-contains the public command list. RO's private process-memory commands are
-restricted to the FS process and do not inject Sloperina into OoT.
+The launcher can check the installed game through HEN's public
+`GetLoaderRoot` command before asking the plugin to stage the package. It can
+also check this repository for updated plugin, launcher, and Sloperina module
+builds. An update still has to rebuild the private package locally with the
+new module before publishing a new `exefs.nsp`.
 
-This establishes a concrete limit of the *current stock interfaces*, not a
-proof that an independent plugin is impossible. A plugin would need a new,
-independently validated method to observe and replace OoT's CodeFS request or
-to load the module safely before game initialization, while coexisting with
-HEN's existing game arm. No such method is implemented or hardware qualified
-in this repository. Packaging the old HEN fork as a plugin would leave those
-missing handles unresolved.
+The [stock LayeredFS documentation](https://github.com/ouncebrew/kaihen/blob/main/layeredfs/README.md)
+specifies the path, launch-time behavior, PFS0 support, and signed NPDM rule.
+The [stock plugin API](https://github.com/ouncebrew/kaihen/blob/main/libkaihen/include/kaihen/plugin.h)
+specifies startup and launcher IPC. This path is present in the kaiHEN fork
+recommended by [Civ-Autoloader](https://github.com/SeanHeuc/Civ-Autoloader/blob/main/README.md).
+
+The plugin and launcher now build as independent binaries. The plugin's
+`Prepare` command verifies the current descriptor, six PFS0 members, package
+hash, and SD readback before publishing the LayeredFS package. It refuses to
+replace an existing `exefs.nsp` unless its hash matches the marker previously
+written by this plugin. `Cancel` verifies the same marker before removal.
+The launcher checks the installed game's original main header and NPDM through
+the public Loader root before it asks the plugin to prepare. The private
+package verifier has passed against the existing OoT 1.0.0 release.
+
+Console testing is still needed to confirm plugin startup, Loader inspection,
+LayeredFS handoff, and in-game initialization on the intended stock kaiHEN
+build. The public update channel remains disabled until then.
