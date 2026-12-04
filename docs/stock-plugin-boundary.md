@@ -39,6 +39,6 @@ The launcher checks the installed game's original main header and NPDM through
 the public Loader root before it asks the plugin to prepare. The private
 package verifier has passed against the existing OoT 1.0.0 release.
 
-Console testing is still needed to confirm plugin startup, Loader inspection,
+Console validation is still needed to confirm plugin startup, Loader inspection,
 LayeredFS handoff, and in-game initialization on the intended stock kaiHEN
 build. The public update channel remains disabled until then.

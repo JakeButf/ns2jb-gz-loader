@@ -1,7 +1,12 @@
 # Sloperina GZ loader for stock kaiHEN
 
 This repository contains a kaiHEN **plugin** and a homebrew launcher. It does
-not replace or modify kaiHEN HEN, bootstrap, or the any exploit.
+not replace or modify kaiHEN HEN, bootstrap, or any exploit.
+
+**First release:** [v0.1.0](https://github.com/JakeButf/ns2jb-gz-loader/releases/tag/v0.1.0).
+The plugin and launcher compile with the Switch 2 toolchain, and the package
+verifier passes against the existing private OoT 1.0.0 package. Console
+validation of the stock plugin path is still pending.
 
 ## How it works
 
@@ -18,13 +23,13 @@ OoT installation. It is never published in this repository. This loader uses
 LayeredFS to supply a prepared package; it does not try to apply IPS directly
 to a compressed `main` file.
 
-## Install the test release
+## Install the first release
 
-Download from the release and copy its
+Download `sloperina-stock-kaihen-v0.1.0.zip` from the release and copy its
 `kaihen/` and `switch/` folders to the SD root. It installs
 `/kaihen/plugins/sloperina-loader.nso` and `/switch/sloperina-test.nro`.
-Use a kaiHEN build with plugin and LayeredFS support. The Civ7 exploit is only
-the entry point; this release does not include or alter it.
+Use a kaiHEN build with plugin and LayeredFS support. The exploit is only the
+entry point; this release does not include or alter it.
 
 Put the `current.bin` descriptor and matching SHA-named `.nsp` package built
 from **your own OoT 1.0.0 game** in `/kaihen/sloperina-test/`. Run
@@ -50,7 +55,7 @@ the console to load the updated plugin; reopen the launcher and press `A` to
 arm the new package. Updates are disabled while a package is armed.
 
 The `Y` update prompt is implemented, but **the update channel is not active**
-in this test release. It will report that the manifest is unavailable. After
+in this first release. It will report that the manifest is unavailable. After
 console validation, the release maintainer can generate `updates/stable.txt`
 and its three public artifacts with `tools/prepare_update.py`; game code must
 not enter `updates/`.
