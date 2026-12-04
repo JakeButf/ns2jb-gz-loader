@@ -31,7 +31,7 @@ The console needs the existing `kaihen/sloperina-test/current.bin` and matching
 private package. Package contents, game files, and keys never appear in this
 repository or the update channel. Updates are built with
 `tools/prepare_update.py`; publish its four `updates/` files in one Git commit.
-The current release channel is pinned to `JakeButf/sloperina-loader` on GitHub.
+The current release channel is pinned to `JakeButf/ns2jb-gz-loader` on GitHub.
 
 The network updater and new no-chord launch behavior compile and pass host
 control tests, but have not yet been tested on a Switch 2. Treat this as a

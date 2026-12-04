@@ -18,7 +18,7 @@
 namespace updater {
 namespace {
 constexpr char Host[] = "raw.githubusercontent.com";
-constexpr char Root[] = "/JakeButf/sloperina-loader/main/updates/";
+constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/";
 constexpr char Directory[] = "sdmc:/kaihen/sloperina-test/";
 constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-test/update-version.txt";
 constexpr char HenPath[] = "sdmc:/kaihen/bin/hen/main";
