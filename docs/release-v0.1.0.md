@@ -12,7 +12,7 @@ No HEN, bootstrap, or Civ7 exploit modification is included.
 
 SHA-256:
 
-- ZIP: `4a173ccb46ca95183669b1c2a338b78456b0503f62017367d8d601af1e1e81f5`
+- ZIP: `fd00ae68216119da90e6f0d40dd00d6205c8d28512fe542093ecba7b3a6f8b19`
 - Module: `790c8a3babbc46f95f6cd0af577be44c8376900ae32d88aa2b39fbc26b3550e3`
 
 Your private `current.bin` and matching SHA-named `.nsp` package must be in
