@@ -1,13 +1,7 @@
 # Sloperina GZ loader for stock kaiHEN
 
 This repository contains a kaiHEN **plugin** and a homebrew launcher. It does
-not replace or modify kaiHEN HEN, bootstrap, or the Civ7 exploit. The earlier
-HEN fork is preserved on the `legacy-kaihen-fork` branch for rollback.
-
-**Status:** [v0.1.0-rc1](https://github.com/JakeButf/ns2jb-gz-loader/releases/tag/v0.1.0-rc1)
-is a console test release. The plugin and launcher compile with the Switch 2
-toolchain, and the package verifier passes against the existing private OoT
-1.0.0 package. The stock plugin path has not yet been confirmed on a console.
+not replace or modify kaiHEN HEN, bootstrap, or the any exploit.
 
 ## How it works
 
@@ -26,7 +20,7 @@ to a compressed `main` file.
 
 ## Install the test release
 
-Download `sloperina-stock-kaihen-v0.1.0-rc1.zip` from the release and copy its
+Download from the release and copy its
 `kaihen/` and `switch/` folders to the SD root. It installs
 `/kaihen/plugins/sloperina-loader.nso` and `/switch/sloperina-test.nro`.
 Use a kaiHEN build with plugin and LayeredFS support. The Civ7 exploit is only
