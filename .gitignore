@@ -1,0 +1,14 @@
+**/build/
+**/builds/
+private/
+dist/
+*.nsp
+*.nup
+*.nro
+*.nso
+*.ips
+*.bin
+*.zip
+*.log
+*.keys
+current.bin
