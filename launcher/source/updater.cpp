@@ -18,20 +18,20 @@
 namespace updater {
 namespace {
 constexpr char Host[] = "raw.githubusercontent.com";
-constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/";
+constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/official/";
 constexpr char Directory[] = "sdmc:/kaihen/sloperina-gz/";
 constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-gz/update-version.txt";
 constexpr char LauncherPath[] = "sdmc:/switch/sloperina-gz.nro";
-constexpr u64 BuiltVersion = 2026120702ull;
-constexpr size_t MaxManifest = 1024;
+constexpr u64 BuiltVersion = 20261207030000ull;
+constexpr size_t MaxManifest = 2048;
 constexpr size_t MaxModule = 16 * 1024 * 1024;
+constexpr size_t MaxPatch = 4096;
 constexpr size_t MaxLauncher = 4 * 1024 * 1024;
-constexpr size_t MaxPackage = 96 * 1024 * 1024;
 bool sd_ready = false;
 
 bool ensureSd() {
     if (sd_ready) return true;
-    sd_ready = R_SUCCEEDED(fsdevMountSdmc());
+    sd_ready = fsdevGetDeviceFileSystem("sdmc") || R_SUCCEEDED(fsdevMountSdmc());
     return sd_ready;
 }
 
@@ -48,16 +48,6 @@ bool hex(const char* text, u8* out, size_t length) {
         out[i] = static_cast<u8>((a << 4) | b);
     }
     return true;
-}
-
-std::string hexString(const u8* digest) {
-    constexpr char digits[] = "0123456789abcdef";
-    std::string result(64, '0');
-    for (size_t i = 0; i < 32; ++i) {
-        result[i * 2] = digits[digest[i] >> 4];
-        result[i * 2 + 1] = digits[digest[i] & 15];
-    }
-    return result;
 }
 
 bool hashMatches(const std::vector<u8>& bytes, const Artifact& artifact) {
@@ -81,18 +71,19 @@ bool parseManifest(const std::vector<u8>& bytes, Manifest& out) {
     if (bytes.empty() || bytes.size() > MaxManifest || bytes.back() != '\n') return false;
     const std::string data(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     if (data.find('\r') != std::string::npos || data.find('\0') != std::string::npos) return false;
-    const char* names[] = {"SLOPERINA-UPDATE-3", "version", "module_size", "module_sha256",
-                           "launcher_size", "launcher_sha256"};
-    std::string lines[6];
+    const char* names[] = {"SLOPERINA-OFFICIAL-1", "version", "module_size", "module_sha256",
+                           "patch_100_size", "patch_100_sha256", "patch_111_size",
+                           "patch_111_sha256", "launcher_size", "launcher_sha256"};
+    std::string lines[10];
     size_t begin = 0;
-    for (size_t i = 0; i < 6; ++i) {
+    for (size_t i = 0; i < 10; ++i) {
         size_t end = data.find('\n', begin);
         if (end == std::string::npos) return false;
         lines[i] = data.substr(begin, end - begin);
         begin = end + 1;
     }
     if (begin != data.size() || lines[0] != names[0]) return false;
-    for (size_t i = 1; i < 6; ++i) {
+    for (size_t i = 1; i < 10; ++i) {
         const std::string prefix = std::string(names[i]) + "=";
         if (lines[i].compare(0, prefix.size(), prefix) != 0) return false;
         lines[i].erase(0, prefix.size());
@@ -100,9 +91,13 @@ bool parseManifest(const std::vector<u8>& bytes, Manifest& out) {
     Manifest value;
     if (!parseNumber(lines[1], value.version) ||
         !parseNumber(lines[2], value.module.size) || !hex(lines[3].c_str(), value.module.sha256, 32) ||
-        !parseNumber(lines[4], value.launcher.size) || !hex(lines[5].c_str(), value.launcher.sha256, 32)) return false;
+        !parseNumber(lines[4], value.patch_100.size) || !hex(lines[5].c_str(), value.patch_100.sha256, 32) ||
+        !parseNumber(lines[6], value.patch_111.size) || !hex(lines[7].c_str(), value.patch_111.sha256, 32) ||
+        !parseNumber(lines[8], value.launcher.size) || !hex(lines[9].c_str(), value.launcher.sha256, 32)) return false;
     if (value.version < BuiltVersion ||
         value.module.size < 0x100 || value.module.size > MaxModule ||
+        value.patch_100.size < 9 || value.patch_100.size > MaxPatch ||
+        value.patch_111.size < 9 || value.patch_111.size > MaxPatch ||
         value.launcher.size < 0x100 || value.launcher.size > MaxLauncher) return false;
     out = value;
     return true;
@@ -249,41 +244,6 @@ bool download(TlsGet& net, const char* name, const Artifact& artifact,
     return net.get(path.c_str(), limit, bytes) && hashMatches(bytes, artifact);
 }
 
-u32 get32(const u8* p) { u32 n; std::memcpy(&n, p, 4); return n; }
-u64 get64(const u8* p) { u64 n; std::memcpy(&n, p, 8); return n; }
-void put64(u8* p, u64 n) { std::memcpy(p, &n, 8); }
-
-bool packageUpdate(const std::vector<u8>& old, const std::vector<u8>& module,
-                   std::vector<u8>& next, u8 digest[32]) {
-    if (old.size() < 160 || std::memcmp(old.data(), "PFS0", 4) || get32(old.data()+4) != 6 ||
-        module.size() < 0x100 || std::memcmp(module.data(), "NSO0", 4)) return false;
-    size_t data = 160ull + get32(old.data()+8);
-    if (data > old.size()) return false;
-    constexpr const char* names[] = {"main", "main.npdm", "rtld", "sdk", "subsdk0", "subsdk1"};
-    size_t end = data;
-    size_t module_start = 0;
-    for (size_t i = 0; i < 6; ++i) {
-        const u8* entry = old.data() + 16 + 24*i;
-        u64 offset = get64(entry), size = get64(entry+8);
-        u32 name_offset = get32(entry+16);
-        if (get32(entry+20) || name_offset >= data-160 ||
-            offset > old.size()-data || size > old.size()-data-offset ||
-            std::strlen(names[i]) + 1 > data-160-name_offset ||
-            std::memcmp(old.data()+160+name_offset, names[i], std::strlen(names[i])+1)) return false;
-        const size_t begin = data + static_cast<size_t>(offset);
-        if (begin < end || begin-end > 15 || begin%16) return false;
-        for (size_t gap=end; gap<begin; ++gap) if (old[gap]) return false;
-        end = begin + static_cast<size_t>(size);
-        if (i == 5) module_start = data + static_cast<size_t>(offset);
-    }
-    if (end != old.size() || module_start + module.size() > MaxPackage) return false;
-    next.assign(old.begin(), old.begin()+module_start);
-    next.insert(next.end(), module.begin(), module.end());
-    put64(next.data()+16+5*24+8, module.size());
-    sha256CalculateHash(digest, next.data(), next.size());
-    return true;
-}
-
 bool atomicReplace(const std::string& path, const std::vector<u8>& bytes) {
     const std::string temp = path + ".new";
     const std::string backup = path + ".previous";
@@ -303,6 +263,11 @@ void restorePrevious(const char* path) {
     std::remove(path);
     std::rename(backup.c_str(), path);
 }
+
+bool fileMatches(const char* path, const Artifact& artifact, size_t limit) {
+    std::vector<u8> bytes;
+    return readFile(path, limit, bytes) && hashMatches(bytes, artifact);
+}
 } // namespace
 
 bool newer(const Manifest& manifest) {
@@ -318,7 +283,15 @@ bool newer(const Manifest& manifest) {
         }
         std::fclose(file);
     }
-    return manifest.version > local;
+    if (manifest.version < local) return false;
+    if (manifest.version > local) return true;
+    const std::string module = std::string(Directory) + "subsdk1";
+    const std::string patch_100 = std::string(Directory) + "oot-1.0.0.ips";
+    const std::string patch_111 = std::string(Directory) + "oot-1.1.1.ips";
+    return !fileMatches(module.c_str(), manifest.module, MaxModule) ||
+           !fileMatches(patch_100.c_str(), manifest.patch_100, MaxPatch) ||
+           !fileMatches(patch_111.c_str(), manifest.patch_111, MaxPatch) ||
+           !fileMatches(LauncherPath, manifest.launcher, MaxLauncher);
 }
 
 bool check(Manifest& manifest, const char*& error) {
@@ -338,60 +311,42 @@ bool install(const Manifest& manifest, const char*& error) {
     TlsGet net;
     error = "Could not start HTTPS.";
     if (!net.start()) return false;
-    std::vector<u8> module, launcher;
+    std::vector<u8> module, patch_100, patch_111, launcher;
     error = "Sloperina download failed its SHA-256 check.";
     if (!download(net, "subsdk1", manifest.module, MaxModule, module) ||
         std::memcmp(module.data(), "NSO0", 4)) return false;
+    error = "OoT 1.0.0 patch download failed its SHA-256 check.";
+    if (!download(net, "oot-1.0.0.ips", manifest.patch_100, MaxPatch, patch_100) ||
+        std::memcmp(patch_100.data(), "IPS32", 5)) return false;
+    error = "OoT 1.1.1 patch download failed its SHA-256 check.";
+    if (!download(net, "oot-1.1.1.ips", manifest.patch_111, MaxPatch, patch_111) ||
+        std::memcmp(patch_111.data(), "IPS32", 5)) return false;
     error = "Launcher download failed its SHA-256 check.";
     if (!download(net, "sloperina-gz.nro", manifest.launcher, MaxLauncher, launcher) ||
         launcher.size() < 0x20 || std::memcmp(launcher.data()+0x10, "NRO0", 4)) return false;
-    // The current selection is a private archive assembled from the user's
-    // game. Keep it on the console; only the public module is downloaded.
-    std::vector<u8> descriptor;
-    error = "No current local package selection was found.";
-    if (!readFile(std::string(Directory)+"current.bin", 160, descriptor) || descriptor.size() != 160 ||
-        std::memcmp(descriptor.data(), "SLPUPD1", 8)) return false;
-    std::string old_path = std::string(Directory) + hexString(descriptor.data()+56) + ".nsp";
-    std::vector<u8> old_package;
-    error = "The current private game package could not be read.";
-    if (!readFile(old_path, MaxPackage, old_package)) return false;
-    u8 old_digest[32]; sha256CalculateHash(old_digest, old_package.data(), old_package.size());
-    error = "The current private game package did not match its selection.";
-    if (std::memcmp(old_digest, descriptor.data()+56, 32)) return false;
-    std::vector<u8> next_package;
-    u8 next_digest[32];
-    error = "The local package could not be updated safely.";
-    if (!packageUpdate(old_package, module, next_package, next_digest)) return false;
-    old_package.clear(); old_package.shrink_to_fit();
-    std::string next_path = std::string(Directory) + hexString(next_digest) + ".nsp";
-    error = "Could not stage the updated private package.";
-    std::vector<u8> check_package;
-    FILE* existing = std::fopen(next_path.c_str(), "rb");
-    if (existing) {
-        std::fclose(existing);
-        if (!readFile(next_path, MaxPackage, check_package) || check_package != next_package) return false;
-    } else if (!writeFile(next_path, next_package)) return false;
-    check_package.clear(); check_package.shrink_to_fit();
-    if (!readFile(next_path, MaxPackage, check_package) || check_package != next_package) return false;
-    check_package.clear(); check_package.shrink_to_fit();
-    put64(descriptor.data()+16, module.size());
-    std::memcpy(descriptor.data()+24, manifest.module.sha256, 32);
-    std::memcpy(descriptor.data()+56, next_digest, 32);
-    error = "Could not select the updated Sloperina package.";
-    if (!atomicReplace(std::string(Directory)+"current.bin", descriptor)) {
-        return false;
-    }
-    error = "Could not stage the updated launcher.";
-    if (!atomicReplace(LauncherPath, launcher)) {
-        restorePrevious("sdmc:/kaihen/sloperina-gz/current.bin");
-        return false;
+    // The old private package remains on SD. package::ensure checks its
+    // recorded module and patch hashes and rebuilds it on the next A press.
+    const std::string module_path = std::string(Directory) + "subsdk1";
+    const std::string patch_100_path = std::string(Directory) + "oot-1.0.0.ips";
+    const std::string patch_111_path = std::string(Directory) + "oot-1.1.1.ips";
+    struct Item { const char* path; const std::vector<u8>* bytes; };
+    const Item items[] = {{module_path.c_str(), &module},
+                          {patch_100_path.c_str(), &patch_100},
+                          {patch_111_path.c_str(), &patch_111},
+                          {LauncherPath, &launcher}};
+    size_t replaced = 0;
+    error = "Could not stage the official Sloperina files on SD.";
+    for (; replaced < sizeof(items)/sizeof(items[0]); ++replaced) {
+        if (!atomicReplace(items[replaced].path, *items[replaced].bytes)) {
+            while (replaced) restorePrevious(items[--replaced].path);
+            return false;
+        }
     }
     const std::string version = std::to_string(manifest.version) + "\n";
     std::vector<u8> version_bytes(version.begin(), version.end());
     error = "Could not record the update version.";
     if (!atomicReplace(VersionPath, version_bytes)) {
-        restorePrevious(LauncherPath);
-        restorePrevious("sdmc:/kaihen/sloperina-gz/current.bin");
+        while (replaced) restorePrevious(items[--replaced].path);
         return false;
     }
     error = nullptr;

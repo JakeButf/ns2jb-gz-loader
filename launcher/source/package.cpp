@@ -129,7 +129,8 @@ bool readSd(const char* path, size_t limit, std::vector<u8>& out) {
     return ok;
 }
 
-bool copyMain(FsFileSystem* fs, const Profile& profile, FILE* out, Sha256Context& whole) {
+bool prepareMain(FsFileSystem* fs, const Profile& profile, std::vector<u8>& result,
+                 u8 (&patch_sha)[32]) {
     FsFile file = {};
     if (R_FAILED(fsFsOpenFile(fs, "/main", FsOpenMode_Read, &file))) return false;
     s64 length = 0;
@@ -155,23 +156,17 @@ bool copyMain(FsFileSystem* fs, const Profile& profile, FILE* out, Sha256Context
     std::vector<u8> patch;
     const std::string patch_path = std::string(Directory) + profile.patch_file;
     if (!readSd(patch_path.c_str(), 4096, patch)) return false;
-    sha256CalculateHash(digest, patch.data(), patch.size());
-    if (!decodeHex(profile.patch_sha, expected) || std::memcmp(digest, expected, 32)) return false;
-    std::vector<u8> result;
+    sha256CalculateHash(patch_sha, patch.data(), patch.size());
     if (!nso_transform::main(original, patch, result,
         [](u8 output[32], const void* data, size_t size) {
             sha256CalculateHash(output, data, size);
         })) return false;
     original.clear(); original.shrink_to_fit();
-    if (result.size() != profile.members[0].size) return false;
-    sha256CalculateHash(digest, result.data(), result.size());
-    return decodeHex(profile.members[0].sha, expected) && !std::memcmp(digest, expected, 32) &&
-           writePart(out, whole, result.data(), result.size());
+    return result.size() >= 0x100 && result.size() <= MaxPackage;
 }
 
 bool copyGameFile(FsFileSystem* fs, const Profile& profile, const FileSpec& member, FILE* out,
                   Sha256Context& whole) {
-    if (!std::strcmp(member.name, "main")) return copyMain(fs, profile, out, whole);
     FsFile file = {};
     const std::string name = std::string("/") + member.name;
     if (R_FAILED(fsFsOpenFile(fs, name.c_str(), FsOpenMode_Read, &file))) return false;
@@ -207,7 +202,8 @@ bool copyGameFile(FsFileSystem* fs, const Profile& profile, const FileSpec& memb
         decodeHex(member.sha, expected) && !std::memcmp(digest, expected, 32);
 }
 
-bool copyModule(FILE* module, u64 size, FILE* out, Sha256Context& whole, u8 (&digest)[32]) {
+bool copyModule(FILE* module, u64 size, const u8 (&expected)[32], FILE* out,
+                Sha256Context& whole, u8 (&digest)[32]) {
     Sha256Context member_hash; sha256ContextCreate(&member_hash);
     bool ok = std::fseek(module, 0, SEEK_SET) == 0;
     for (u64 at = 0; ok && at < size;) {
@@ -216,8 +212,7 @@ bool copyModule(FILE* module, u64 size, FILE* out, Sha256Context& whole, u8 (&di
         if (ok) { sha256ContextUpdate(&member_hash, buffer, want); at += want; }
     }
     if (ok) sha256ContextGetHash(&member_hash, digest);
-    u8 expected[32] = {};
-    return ok && decodeHex(sloperina_profile::ModuleHash, expected) && !std::memcmp(digest, expected, 32);
+    return ok && !std::memcmp(digest, expected, 32);
 }
 
 bool hashFile(const char* path, u8 (&digest)[32], u64& size) {
@@ -237,7 +232,11 @@ bool hashFile(const char* path, u8 (&digest)[32], u64& size) {
 }
 
 bool buildPackage(FsFileSystem* fs, const Profile& profile, FILE* module, u64 module_size,
-                  u8 (&package_sha)[32], u8 (&module_sha)[32], const char*& error) {
+                  const u8 (&expected_module_sha)[32], u8 (&package_sha)[32],
+                  u8 (&module_sha)[32], u8 (&patch_sha)[32], const char*& error) {
+    std::vector<u8> main;
+    error = "The installed game or Sloperina patch failed verification.";
+    if (!prepareMain(fs, profile, main, patch_sha)) return false;
     u8 header[HeaderSize] = {};
     std::memcpy(header, "PFS0", 4);
     put32(header+4, 6);
@@ -246,7 +245,7 @@ bool buildPackage(FsFileSystem* fs, const Profile& profile, FILE* module, u64 mo
     u32 name_offset = 0;
     for (size_t i = 0; i < 6; ++i) {
         cursor = (cursor + 15) & ~u64(15);
-        const u64 size = i == 5 ? module_size : profile.members[i].size;
+        const u64 size = i == 0 ? main.size() : i == 5 ? module_size : profile.members[i].size;
         put64(header+16+24*i, cursor-HeaderSize);
         put64(header+16+24*i+8, size);
         put32(header+16+24*i+16, name_offset);
@@ -273,9 +272,13 @@ bool buildPackage(FsFileSystem* fs, const Profile& profile, FILE* module, u64 mo
         if (begin < at || begin-at > 15) { ok = false; break; }
         if (begin > at) ok = writePart(out, whole, zeros, static_cast<size_t>(begin-at));
         if (!ok) break;
-        ok = i == 5 ? copyModule(module, module_size, out, whole, module_sha)
+        u64 member_size = 0;
+        std::memcpy(&member_size, header+16+24*i+8, sizeof(member_size));
+        ok = i == 0 ? writePart(out, whole, main.data(), main.size()) :
+             i == 5 ? copyModule(module, module_size, expected_module_sha, out, whole, module_sha)
                     : copyGameFile(fs, profile, profile.members[i], out, whole);
-        at = begin + (i == 5 ? module_size : profile.members[i].size);
+        if (i == 0) { main.clear(); main.shrink_to_fit(); }
+        at = begin + member_size;
     }
     if (ok) { ok = std::fflush(out) == 0 && fsync(fileno(out)) == 0; }
     if (std::fclose(out)) ok = false;
@@ -292,7 +295,7 @@ bool buildPackage(FsFileSystem* fs, const Profile& profile, FILE* module, u64 mo
 }
 
 bool selectPackage(const Profile& profile, const u8 (&package_sha)[32], const u8 (&module_sha)[32],
-                   u64 module_size, const char*& error) {
+                   const u8 (&patch_sha)[32], u64 module_size, const char*& error) {
     const std::string path = std::string(Directory) + hexString(package_sha) + ".nsp";
     u8 existing_sha[32] = {};
     u64 existing_size = 0;
@@ -316,6 +319,7 @@ bool selectPackage(const Profile& profile, const u8 (&package_sha)[32], const u8
     value.version = 1; value.size = sizeof(value); value.module_size = module_size;
     std::memcpy(value.module_sha, module_sha, 32);
     std::memcpy(value.package_sha, package_sha, 32);
+    std::memcpy(value.reserved, patch_sha, 32);
     if (!decodeHex(profile.build_id, value.build_id)) return false;
     std::remove(DescriptorTemp);
     FILE* out = std::fopen(DescriptorTemp, "wb");
@@ -362,7 +366,18 @@ bool ensure(Service* hen, const Profile& profile, const char*& error) {
             value.module_size >= 0x100 && value.module_size <= MaxModule &&
             decodeHex(profile.build_id, expected) && !std::memcmp(value.build_id, expected, 32);
         std::fclose(selected);
-        if (valid) for (u8 byte : value.reserved) if (byte) valid = false;
+        if (valid) for (size_t i = 32; i < sizeof(value.reserved); ++i)
+            if (value.reserved[i]) valid = false;
+        if (valid) {
+            u64 module_size = 0, patch_size = 0;
+            const std::string patch_path = std::string(Directory) + profile.patch_file;
+            valid = hashFile(ModulePath, actual, module_size) &&
+                module_size == value.module_size &&
+                !std::memcmp(actual, value.module_sha, 32) &&
+                hashFile(patch_path.c_str(), actual, patch_size) &&
+                patch_size <= 4096 &&
+                !std::memcmp(actual, value.reserved, 32);
+        }
         if (valid) {
             const std::string path = std::string(Directory) + hexString(value.package_sha) + ".nsp";
             u64 size = 0;
@@ -386,10 +401,15 @@ bool ensure(Service* hen, const Profile& profile, const char*& error) {
         error = "The ZIP's Sloperina module is invalid.";
         return false;
     }
-    u8 package_sha[32] = {}, module_sha[32] = {};
-    ok = buildPackage(&game, profile, module, static_cast<u64>(length), package_sha, module_sha, error);
+    u8 package_sha[32] = {}, module_sha[32] = {}, patch_sha[32] = {}, expected_module_sha[32] = {};
+    u64 checked_size = 0;
+    ok = ok && hashFile(ModulePath, expected_module_sha, checked_size) &&
+        checked_size == static_cast<u64>(length) &&
+        buildPackage(&game, profile, module, static_cast<u64>(length), expected_module_sha,
+                     package_sha, module_sha, patch_sha, error);
     std::fclose(module);
     fsFsClose(&game);
-    return ok && selectPackage(profile, package_sha, module_sha, static_cast<u64>(length), error);
+    return ok && selectPackage(profile, package_sha, module_sha, patch_sha,
+                               static_cast<u64>(length), error);
 }
 } // namespace package

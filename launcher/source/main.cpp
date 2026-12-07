@@ -151,14 +151,14 @@ int main(int, char**) {
                 update_message = "Downloading and verifying update...";
                 draw(status,rc,message,update_message,available,detected); consoleUpdate(nullptr);
                 if (updater::install(manifest,error))
-                    update_message = "Updated. Reopen the launcher and press A to stage the new package.";
+                    update_message = "Updated. Reopen the launcher and press A to rebuild the package.";
                 else update_message = error;
                 available = false;
             } else if (!updater::check(manifest,error)) update_message = error;
             else if (updater::newer(manifest)) {
                 update_message = "Update available. Press Y again to install.";
                 available = true;
-            } else update_message = "Already on the latest published version.";
+            } else update_message = "Already on the latest synced official release.";
             redraw = true;
         }
         if (redraw) { draw(status,rc,message,update_message,available,detected); redraw = false; }

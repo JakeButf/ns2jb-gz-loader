@@ -16,7 +16,7 @@ struct Profile {
     const char* patch_sha;
     FileSpec members[6];
 };
-constexpr char ModuleHash[] = "790c8a3babbc46f95f6cd0af577be44c8376900ae32d88aa2b39fbc26b3550e3";
+constexpr char ModuleHash[] = "6257fba6ec3db47ecbc9c89f708f52bb587dba8cabf850271f8f61b12c23dd26";
 constexpr char SdkMarker[] = "58bf36f4e28c82e1635d9f65c2aba4800bdac9ebdd2e130cfebd7f9c7fbe7fc7";
 constexpr Profile Profiles[] = {
     {"1.0.0",
@@ -24,8 +24,8 @@ constexpr Profile Profiles[] = {
      "9f611e9d0f11c30289fc439a83b895347e48b1739693ab1c26685bb515af313d",
      29840183, "efe7b93dfacb091fa0948a92152fd014962a498e463114a924c265522397d990",
      "f9286045ed905d2dccb5f13323f0312b4fd108766bc61ecf4cea73b4207f218e",
-     "oot-1.0.0.ips", "32ea32ea443932602645930ee398b68d023eb21ba34f003fd7c5ef515ace3b3a",
-     {{"main", 40373353, "b35ae2153feceacda5e9072322324b9a93bac3283fa572955b84b5878ad790b9"},
+     "oot-1.0.0.ips", "276118a197786cf207e90c11a5c64c163013072cad9a58139268eb05d8cbb217",
+     {{"main", 40373641, "e34cc8ecd74c200601c1b096045bff6ccd7fafa9bf7b895ce2365af81fbeb599"},
       {"main.npdm", 1828, "1991747d18bc9f3cdc0e5dc9e63ff00a0a28e557b5771bc5b2f4d1b104226096"},
       {"rtld", 10521, "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803"},
       {"sdk", 7834834, "133e67916e46792d24cb0b628a10a8df293387f23ea7ffbdb3d4582c57a61268"},
@@ -36,8 +36,8 @@ constexpr Profile Profiles[] = {
      "461114eb813f7c6faf73c15721f3ccaa57c6bec27855bf89accbe9d6c430f643",
      29953289, "7db9ddfda088c22d219ef13496decd7077c68cd67d4b37f53f4ac46a082768f2",
      "3ae3cd4cf340d72bdaba9e6f66016a74c1eae13737a5f7299375ed6654b9b1c5",
-     "oot-1.1.1.ips", "45592265b2e5c834228b784f64150d0fad38c1315bd2f36c50f9f8e3e1f4a3de",
-     {{"main", 40534332, "84e4c5e0b067116a6f5cb68dc4a53a61e9107a797fd86cfe5f927468c997fd56"},
+     "oot-1.1.1.ips", "cd415c42d723c5566aae0baafe731dee3cbf93a1f78f46f9c0df01cc2aa8c7c8",
+     {{"main", 40534636, "da4c7292abbd6c2a7ded8521fac980ed99cf4d02ae310dcc0a703d7f8ddf75b0"},
       {"main.npdm", 1828, "94c154d83cbaca00d092958cc2b3a0494d7308fe49de8cb33ece7e9e67303ea7"},
       {"rtld", 10524, "219f25ef4a64a704e86dacfeb25d9e8977045f2145e629268b94baf34d5e0bbe"},
       {"sdk", 7833714, "d25b868a051fedd4c8d5f1055a4330586d36e82fbe49587ab1ed2350a7a43ce2"},

@@ -1,0 +1,3 @@
+tag=v0.0.18
+url=https://github.com/PracticeROM/sloperina/releases/download/v0.0.18/sloperinaGZ-0.0.18.zip
+zip_sha256=ff04da6eda196727fc57b3ffa9512e3a264749b7a63026c80eeb767779e9d878
