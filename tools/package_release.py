@@ -1,13 +1,12 @@
-"""Package the public SD files for v0.3.0. Never include game CodeFS files."""
+"""Package the public SD files for v0.4.0. Never include game CodeFS files."""
 from pathlib import Path
 import hashlib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-NAME = "sloperina-stock-kaihen-v0.3.0.zip"
+NAME = "sloperina-stock-kaihen-v0.4.0.zip"
 FILES = {
-    "kaihen/plugins/sloperina-loader.nso": ROOT / "updates/sloperina-loader.nso",
     "kaihen/sloperina-gz/subsdk1": ROOT / "updates/subsdk1",
     "kaihen/sloperina-gz/oot-1.0.0.ips": ROOT / "launcher/assets/oot-1.0.0.ips",
     "kaihen/sloperina-gz/oot-1.1.1.ips": ROOT / "launcher/assets/oot-1.1.1.ips",
@@ -24,15 +23,14 @@ EXPECTED = {
 
 def main() -> None:
     manifest = (ROOT / "updates/stable.txt").read_text(encoding="ascii")
-    if "version=2026120701\n" not in manifest:
+    if "version=2026120702\n" not in manifest:
         raise ValueError("Update manifest has the wrong release version")
     for name, path in FILES.items():
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         if name in EXPECTED and digest != EXPECTED[name]:
             raise ValueError(f"Unexpected public artifact: {name}")
-        key = {"kaihen/plugins/sloperina-loader.nso": "plugin",
-               "kaihen/sloperina-gz/subsdk1": "module",
+        key = {"kaihen/sloperina-gz/subsdk1": "module",
                "switch/sloperina-gz.nro": "launcher"}.get(name)
         if key and (f"{key}_size={len(data)}\n" not in manifest or
                     f"{key}_sha256={digest}\n" not in manifest):

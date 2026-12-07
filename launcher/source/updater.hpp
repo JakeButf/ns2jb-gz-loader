@@ -11,7 +11,7 @@ struct Artifact {
 };
 struct Manifest {
     u64 version = 0;
-    Artifact plugin, module, launcher;
+    Artifact module, launcher;
 };
 
 // Network and filesystem errors are shown as short, stable messages. A check

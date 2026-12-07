@@ -7,7 +7,7 @@ OUT := build
 OUTPUT := $(OUT)/$(TARGET)
 APP_TITLE := Sloperina GZ
 APP_AUTHOR := Local launcher
-APP_VERSION := 0.3.0
+APP_VERSION := 0.4.0
 APP_ICON := $(LIBNX)/default_icon.jpg
 PREFIX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
@@ -17,7 +17,7 @@ CXXFLAGS := $(ARCH) -std=gnu++20 -O2 -Wall -Wextra -Werror \
     -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS := $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections -Wl,-Map,$(OUTPUT).map
 NROFLAGS := --icon=$(APP_ICON) --nacp=$(OUTPUT).nacp
-OFILES := $(OUT)/main.o $(OUT)/package.o $(OUT)/nso_transform.o $(OUT)/updater.o \
+OFILES := $(OUT)/main.o $(OUT)/stage.o $(OUT)/package.o $(OUT)/nso_transform.o $(OUT)/updater.o \
     $(OUT)/zstddeclib.o $(OUT)/zbic_ncount.o
 LIBPATHS := -L$(LIBNX)/lib
 LIBS := -lnx
@@ -32,6 +32,9 @@ $(OUT):
 	mkdir -p $@
 
 $(OUT)/main.o: source/main.cpp source/package.hpp ../plugin/source/protocol.hpp ../plugin/source/profiles.hpp | $(OUT)
+	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/stage.o: ../plugin/source/stage.cpp ../plugin/source/stage.hpp ../plugin/source/profiles.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 $(OUT)/package.o: source/package.cpp source/package.hpp source/nso_transform.hpp ../plugin/source/profiles.hpp | $(OUT)

@@ -1,8 +1,8 @@
-"""Stage a public loader/Sloperina update without any game CodeFS files.
+"""Stage a public launcher/Sloperina update without any game CodeFS files.
 
-The three explicit inputs must be independently validated build outputs. This
+The two explicit inputs must be independently validated build outputs. This
 tool creates the exact stable channel that the console launcher reads. Publish
-all four files in one Git commit; SHA-256 rejects an interrupted or mixed push.
+both files and the manifest in one Git commit.
 """
 import argparse
 import hashlib
@@ -10,8 +10,7 @@ from pathlib import Path
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-MAX = {"sloperina-loader.nso": 4 * 1024 * 1024,
-       "subsdk1": 16 * 1024 * 1024,
+MAX = {"subsdk1": 16 * 1024 * 1024,
        "sloperina-gz.nro": 4 * 1024 * 1024}
 
 
@@ -32,7 +31,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, type=int,
                         help="Monotonic version, e.g. 2026120401")
-    parser.add_argument("--plugin", required=True, type=Path)
     parser.add_argument("--module", required=True, type=Path)
     parser.add_argument("--launcher", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "updates",
@@ -40,7 +38,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.version < 2026120400:
         raise ValueError("Version must not precede the launcher's built-in version")
-    inputs = {"sloperina-loader.nso": args.plugin, "subsdk1": args.module,
+    inputs = {"subsdk1": args.module,
               "sloperina-gz.nro": args.launcher}
     metadata = {name: inspect(path, name) for name, path in inputs.items()}
     target = args.output.resolve()
@@ -50,8 +48,8 @@ def main() -> None:
             shutil.copyfile(path, target / name)
         if inspect(target / name, name) != metadata[name]:
             raise ValueError(f"{name}: copy verification failed")
-    lines = ["SLOPERINA-UPDATE-2", f"version={args.version}"]
-    for name, key in (("sloperina-loader.nso", "plugin"), ("subsdk1", "module"),
+    lines = ["SLOPERINA-UPDATE-3", f"version={args.version}"]
+    for name, key in (("subsdk1", "module"),
                       ("sloperina-gz.nro", "launcher")):
         size, digest = metadata[name]
         lines += [f"{key}_size={size}", f"{key}_sha256={digest}"]
