@@ -11,6 +11,7 @@
 #include "../../plugin/source/stage.hpp"
 #include "package.hpp"
 #include "updater.hpp"
+#include "sd_mount.hpp"
 
 namespace {
 constexpr u64 Program = 0x0400486024dec000ull;
@@ -105,12 +106,12 @@ void draw(const sloperina_plugin::Reply& status, Result rc, const char* message,
 
 int main(int, char**) {
     if (!consoleInit(nullptr)) return 1;
-    if (!fsdevGetDeviceFileSystem("sdmc")) fsdevMountSdmc();
     padConfigureInput(1,HidNpadStyleSet_NpadStandard);
     PadState pad; padInitializeDefault(&pad);
     Service ro = {}, hen = {};
     Result rc = kaihenGetRoSession(&ro);
     if (R_SUCCEEDED(rc)) rc = kaihenOpenHomebrewSession(&ro,&hen);
+    sd_mount::ensure(R_SUCCEEDED(rc) ? &hen : nullptr);
     sloperina_plugin::Reply status = {};
     status.state = sloperina_plugin::armed() ? sloperina_plugin::Armed : sloperina_plugin::Idle;
     updater::Manifest manifest;
@@ -150,12 +151,14 @@ int main(int, char**) {
             if (available) {
                 update_message = "Downloading and verifying update...";
                 draw(status,rc,message,update_message,available,detected); consoleUpdate(nullptr);
-                if (updater::install(manifest,error))
+                if (updater::install(R_SUCCEEDED(rc) ? &hen : nullptr,manifest,error))
                     update_message = "Updated. Reopen the launcher and press A to rebuild the package.";
                 else update_message = error;
                 available = false;
             } else if (!updater::check(manifest,error)) update_message = error;
-            else if (updater::newer(manifest)) {
+            else if (!sd_mount::ensure(R_SUCCEEDED(rc) ? &hen : nullptr))
+                update_message = sd_mount::error();
+            else if (updater::newer(R_SUCCEEDED(rc) ? &hen : nullptr,manifest)) {
                 update_message = "Update available. Press Y again to install.";
                 available = true;
             } else update_message = "Already on the latest synced official release.";

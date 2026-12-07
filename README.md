@@ -8,8 +8,8 @@ is required.
 ## Install
 
 1. Install OoT **1.0.0 or 1.1.1** on the console.
-2. Download `sloperina-stock-kaihen-v0.5.0.zip` from the
-   [v0.5.0 release](https://github.com/JakeButf/ns2jb-gz-loader/releases/tag/v0.5.0).
+2. Download `sloperina-stock-kaihen-v0.5.1.zip` from the
+   [v0.5.1 release](https://github.com/JakeButf/ns2jb-gz-loader/releases/tag/v0.5.1).
    Extract its `kaihen/` and `switch/` folders to the SD card root.
 3. Check these paths on the SD card:
 
@@ -49,15 +49,15 @@ private package. Updates are unavailable while armed; press **B** first.
 The [daily sync workflow](.github/workflows/sync-sloperina.yml) tracks the
 latest [official Sloperina release](https://github.com/PracticeROM/sloperina/releases).
 It imports the release's `files/console/exefs/subsdk1` and both console IPS
-patches into the update feed. The v0.5.0 ZIP starts with official Sloperina
+patches into the update feed. The v0.5.1 ZIP starts with official Sloperina
 v0.0.18. `UPDATE-MANIFEST.txt` and `SLOPERINA-SOURCE.txt` in the ZIP record
 the exact release and file hashes.
 
-If you already have v0.4.0, its updater can install the v0.5.0 launcher
-through the [legacy bootstrap feed](updates/stable.txt). Reopen it, then use
-**Y** again to install the official Sloperina files. The old updater requires
-a previously built private package; if it says none was found, install the
-v0.5.0 ZIP manually. v0.3.0 and earlier also need the ZIP once.
+If the v0.5.0 launcher says **Could not mount the SD card** after **Y**, install
+the v0.5.1 ZIP manually. The same applies to any older launcher showing that
+message. The [legacy bootstrap feed](updates/stable.txt) remains available
+for v0.4.0 users whose updater can access the SD card. v0.3.0 and earlier
+need the ZIP.
 
 ## How it works
 

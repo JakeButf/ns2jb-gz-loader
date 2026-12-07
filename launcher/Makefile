@@ -7,7 +7,7 @@ OUT := build
 OUTPUT := $(OUT)/$(TARGET)
 APP_TITLE := Sloperina GZ
 APP_AUTHOR := Local launcher
-APP_VERSION := 0.5.0
+APP_VERSION := 0.5.1
 APP_ICON := $(LIBNX)/default_icon.jpg
 PREFIX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE

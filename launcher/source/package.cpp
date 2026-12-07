@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "package.hpp"
 #include "nso_transform.hpp"
+#include "sd_mount.hpp"
 #include <kaihen.h>
 #include <switch/crypto/sha256.h>
 #include <cerrno>
@@ -351,8 +352,8 @@ bool selectPackage(const Profile& profile, const u8 (&package_sha)[32], const u8
 } // namespace
 
 bool ensure(Service* hen, const Profile& profile, const char*& error) {
-    error = "Could not mount the SD card.";
-    if (!fsdevGetDeviceFileSystem("sdmc") && R_FAILED(fsdevMountSdmc())) return false;
+    error = sd_mount::error();
+    if (!sd_mount::ensure(hen)) return false;
     FsFileSystem game = {};
     error = "Could not reopen the detected OoT game.";
     if (!openGame(hen, profile, game)) return false;

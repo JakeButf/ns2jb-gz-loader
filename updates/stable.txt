@@ -1,6 +1,6 @@
 SLOPERINA-UPDATE-3
-version=2026120703
+version=2026120704
 module_size=787438
 module_sha256=790c8a3babbc46f95f6cd0af577be44c8376900ae32d88aa2b39fbc26b3550e3
-launcher_size=514245
-launcher_sha256=786b24eeb9bfacd0b6e6b95bd81b4c77bded707c8a7fa43490b89b30e4b618a6
+launcher_size=538821
+launcher_sha256=5e70457c4e0d2e45575de80fb82c81233bf6a5d07a9a4bd3ff7c85a9e6a77f6b

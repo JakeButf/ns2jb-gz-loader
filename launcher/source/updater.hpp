@@ -17,6 +17,6 @@ struct Manifest {
 // Network and filesystem errors are shown as short, stable messages. A check
 // never changes local files; install is called only after a fresh prompt.
 bool check(Manifest& manifest, const char*& error);
-bool install(const Manifest& manifest, const char*& error);
-bool newer(const Manifest& manifest);
+bool install(Service* hen, const Manifest& manifest, const char*& error);
+bool newer(Service* hen, const Manifest& manifest);
 } // namespace updater

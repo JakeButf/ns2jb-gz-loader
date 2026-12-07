@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "updater.hpp"
+#include "sd_mount.hpp"
 #include <switch/crypto/sha256.h>
 #include <switch/runtime/devices/socket.h>
 #include <switch/services/ssl.h>
@@ -22,19 +23,11 @@ constexpr char Root[] = "/JakeButf/ns2jb-gz-loader/main/updates/official/";
 constexpr char Directory[] = "sdmc:/kaihen/sloperina-gz/";
 constexpr char VersionPath[] = "sdmc:/kaihen/sloperina-gz/update-version.txt";
 constexpr char LauncherPath[] = "sdmc:/switch/sloperina-gz.nro";
-constexpr u64 BuiltVersion = 20261207030000ull;
+constexpr u64 BuiltVersion = 20261207040000ull;
 constexpr size_t MaxManifest = 2048;
 constexpr size_t MaxModule = 16 * 1024 * 1024;
 constexpr size_t MaxPatch = 4096;
 constexpr size_t MaxLauncher = 4 * 1024 * 1024;
-bool sd_ready = false;
-
-bool ensureSd() {
-    if (sd_ready) return true;
-    sd_ready = fsdevGetDeviceFileSystem("sdmc") || R_SUCCEEDED(fsdevMountSdmc());
-    return sd_ready;
-}
-
 bool hex(const char* text, u8* out, size_t length) {
     if (std::strlen(text) != length * 2) return false;
     for (size_t i = 0; i < length; ++i) {
@@ -270,8 +263,8 @@ bool fileMatches(const char* path, const Artifact& artifact, size_t limit) {
 }
 } // namespace
 
-bool newer(const Manifest& manifest) {
-    ensureSd();
+bool newer(Service* hen, const Manifest& manifest) {
+    if (!sd_mount::ensure(hen)) return false;
     u64 local = BuiltVersion;
     FILE* file = std::fopen(VersionPath, "rb");
     if (file) {
@@ -305,9 +298,9 @@ bool check(Manifest& manifest, const char*& error) {
     return parseManifest(bytes, manifest);
 }
 
-bool install(const Manifest& manifest, const char*& error) {
-    error = "Could not mount the SD card.";
-    if (!ensureSd()) return false;
+bool install(Service* hen, const Manifest& manifest, const char*& error) {
+    error = sd_mount::error();
+    if (!sd_mount::ensure(hen)) return false;
     TlsGet net;
     error = "Could not start HTTPS.";
     if (!net.start()) return false;
