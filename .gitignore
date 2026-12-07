@@ -7,6 +7,7 @@ dist/
 *.nro
 *.nso
 *.ips
+!launcher/assets/oot-1.0.0.ips
 *.bin
 *.zip
 *.log

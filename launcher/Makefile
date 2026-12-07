@@ -17,7 +17,8 @@ CXXFLAGS := $(ARCH) -std=gnu++20 -O2 -Wall -Wextra -Werror \
     -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS := $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections -Wl,-Map,$(OUTPUT).map
 NROFLAGS := --icon=$(APP_ICON) --nacp=$(OUTPUT).nacp
-OFILES := $(OUT)/main.o $(OUT)/updater.o
+OFILES := $(OUT)/main.o $(OUT)/package.o $(OUT)/nso_transform.o $(OUT)/updater.o \
+    $(OUT)/zstddeclib.o $(OUT)/zbic_ncount.o
 LIBPATHS := -L$(LIBNX)/lib
 LIBS := -lnx
 LD := $(PREFIX)g++
@@ -30,8 +31,20 @@ all: $(OUTPUT).nro
 $(OUT):
 	mkdir -p $@
 
-$(OUT)/main.o: source/main.cpp ../plugin/source/protocol.hpp | $(OUT)
+$(OUT)/main.o: source/main.cpp source/package.hpp ../plugin/source/protocol.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/package.o: source/package.cpp source/package.hpp source/nso_transform.hpp | $(OUT)
+	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/nso_transform.o: source/nso_transform.cpp source/nso_transform.hpp | $(OUT)
+	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+$(OUT)/zstddeclib.o: vendor/zstddeclib.c | $(OUT)
+	$(PREFIX)gcc $(ARCH) -std=gnu11 -O2 -ffunction-sections -fdata-sections -c $< -o $@
+
+$(OUT)/zbic_ncount.o: vendor/zbic_ncount.c vendor/zstd_errors.h | $(OUT)
+	$(PREFIX)gcc $(ARCH) -std=gnu11 -O2 -ffunction-sections -fdata-sections -c $< -o $@
 
 $(OUT)/updater.o: source/updater.cpp source/updater.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@

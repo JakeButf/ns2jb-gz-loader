@@ -7,6 +7,7 @@
 #include <cstring>
 #include <initializer_list>
 #include "../../plugin/source/protocol.hpp"
+#include "package.hpp"
 #include "updater.hpp"
 
 namespace {
@@ -83,7 +84,10 @@ Result readStatus(Service* plugin, sloperina_plugin::Reply& reply) {
 void draw(const sloperina_plugin::Reply& status, Result rc, const char* message,
           const char* update_message, bool update_available) {
     std::printf("\x1b[2J\x1b[HSloperina GZ | OoT 1.0.0\n\n");
-    if (R_FAILED(rc)) std::printf("Plugin unavailable (0x%08" PRIx32 ").\n",rc);
+    if (R_FAILED(rc)) {
+        std::printf("Loader plugin did not start (0x%08" PRIx32 ").\n",rc);
+        std::printf("Install the ZIP's plugin and restart kaiHEN.\n");
+    }
     else if (status.state == sloperina_plugin::Armed) {
         std::printf("Ready. The next normal OoT launch loads Sloperina.\n");
         std::printf("Close OoT with HOME, then open it normally. No button or time limit.\n");
@@ -91,9 +95,10 @@ void draw(const sloperina_plugin::Reply& status, Result rc, const char* message,
         std::printf("Last check failed (0x%08" PRIx32 ").\n",status.result);
     else std::printf("Ready to check and arm.\n");
     if (message) std::printf("\n%s\n",message);
-    if (status.state != sloperina_plugin::Armed) std::printf("\nA: Check files and arm\n");
-    if (status.state == sloperina_plugin::Armed) std::printf("B: Cancel\n");
-    if (status.state != sloperina_plugin::Armed)
+    if (R_SUCCEEDED(rc) && status.state != sloperina_plugin::Armed)
+        std::printf("\nA: Build package and arm\n");
+    if (R_SUCCEEDED(rc) && status.state == sloperina_plugin::Armed) std::printf("B: Cancel\n");
+    if (R_SUCCEEDED(rc) && status.state != sloperina_plugin::Armed)
         std::printf("Y: %s GitHub update\n",update_available ? "Install checked" : "Check for");
     std::printf("PLUS: Exit\n");
     if (update_message) std::printf("\n%s\n",update_message);
@@ -123,13 +128,23 @@ int main(int, char**) {
         const u64 down = padGetButtonsDown(&pad);
         if (down & HidNpadButton_Plus) break;
         if (R_SUCCEEDED(rc) && status.state != sloperina_plugin::Armed && (down & HidNpadButton_A)) {
-            message = "Checking the installed game and private package...";
+            message = "Checking OoT and building your private package on SD...";
             draw(status,rc,message,update_message,available); consoleUpdate(nullptr);
-            rc = inspectGame(&hen);
-            if (R_SUCCEEDED(rc)) rc = serviceDispatchOut(&plugin,sloperina_plugin::Prepare,status);
-            if (R_SUCCEEDED(rc)) rc = readStatus(&plugin,status);
-            message = R_FAILED(rc) ? "Check failed. OoT was not armed."
-                : status.state == sloperina_plugin::Failed ? "Private package verification failed. OoT was not armed." : nullptr;
+            const Result game_rc = inspectGame(&hen);
+            const char* package_error = nullptr;
+            if (R_FAILED(game_rc))
+                message = game_rc == BadGame ? "Unsupported OoT build. This release requires 1.0.0."
+                                             : "Could not inspect the installed OoT game.";
+            else if (!package::ensure(&hen, package_error)) message = package_error;
+            else {
+                Result action_rc = serviceDispatchOut(&plugin,sloperina_plugin::Prepare,status);
+                if (R_SUCCEEDED(action_rc)) action_rc = readStatus(&plugin,status);
+                if (R_FAILED(action_rc)) {
+                    rc = action_rc;
+                    message = "The plugin could not arm the package.";
+                } else message = status.state == sloperina_plugin::Failed
+                    ? "Private package verification failed. OoT was not armed." : nullptr;
+            }
             redraw = true;
         }
         if (R_SUCCEEDED(rc) && status.state == sloperina_plugin::Armed && (down & HidNpadButton_B)) {

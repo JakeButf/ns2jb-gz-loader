@@ -46,7 +46,8 @@ def main() -> None:
     target = args.output.resolve()
     target.mkdir(parents=True, exist_ok=True)
     for name, path in inputs.items():
-        shutil.copyfile(path, target / name)
+        if path.resolve() != (target / name).resolve():
+            shutil.copyfile(path, target / name)
         if inspect(target / name, name) != metadata[name]:
             raise ValueError(f"{name}: copy verification failed")
     lines = ["SLOPERINA-UPDATE-2", f"version={args.version}"]

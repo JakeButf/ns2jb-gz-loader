@@ -15,14 +15,16 @@ ExeFS view uses the game's signed `main.npdm` and serves the package's code
 members. OoT's Switch 2 folder is `0400486024dec000`. A plugin can verify the
 existing private Sloperina PFS0 archive, copy it to that location atomically,
 and leave it armed without a button chord or launch deadline. The next normal
-OoT launch uses it. The package is made from the user's own game and never
-ships in the public repo.
+OoT launch uses it. The launcher makes the package from the user's own
+installed game; the package never ships in the public repo.
 
-The launcher can check the installed game through HEN's public
-`GetLoaderRoot` command before asking the plugin to stage the package. It can
-also check this repository for updated plugin, launcher, and Sloperina module
-builds. An update still has to rebuild the private package locally with the
-new module before publishing a new `exefs.nsp`.
+The launcher checks the installed game through HEN's public `GetLoaderRoot`
+command. For OoT 1.0.0, it decodes the original ZBIC `main`, applies the pinned
+IPS to its mapped image, encodes the patched NSO, adds the other pinned game
+members and the public Sloperina module, then writes `current.bin` and the
+SHA-named private package on the SD card. It verifies the resulting package
+before asking the plugin to stage it. The update prompt fetches public plugin,
+launcher, and module builds; it rebuilds the private package locally.
 
 The [stock LayeredFS documentation](https://github.com/ouncebrew/kaihen/blob/main/layeredfs/README.md)
 specifies the path, launch-time behavior, PFS0 support, and signed NPDM rule.
@@ -35,12 +37,9 @@ The plugin and launcher now build as independent binaries. The plugin's
 hash, and SD readback before publishing the LayeredFS package. It refuses to
 replace an existing `exefs.nsp` unless its hash matches the marker previously
 written by this plugin. `Cancel` verifies the same marker before removal.
-The launcher checks the installed game's original main header and NPDM through
-the public Loader root before it asks the plugin to prepare. The private
-package verifier has passed against the existing OoT 1.0.0 release.
-
-Console validation is still needed to confirm plugin startup, Loader inspection,
-LayeredFS handoff, and in-game initialization on the intended stock kaiHEN
-build. The public update channel serves the current release, but this
-repository does not yet provide a public way to create the required private
-package for a new install.
+The plugin publishes its service before mounting the SD card, so a temporary
+mount failure does not make the plugin disappear. Only `sloperina-loader.nso`
+belongs in `/kaihen/plugins`; the game module stays in `/kaihen/sloperina-gz/`.
+The deterministic `main` transform and PFS0 layout reproduce the pinned local
+OoT 1.0.0 fixture byte for byte. Console launch behavior requires a console
+check after installation.
