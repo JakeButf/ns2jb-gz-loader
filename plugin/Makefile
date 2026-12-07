@@ -19,7 +19,7 @@ $(OUT):
 	mkdir -p $@
 $(OUT)/main.o: source/main.cpp source/protocol.hpp source/stage.hpp | $(OUT)
 	$(PREFIX)g++ $(CXXFLAGS) -c $< -o $@
-$(OUT)/stage.o: source/stage.cpp source/stage.hpp | $(OUT)
+$(OUT)/stage.o: source/stage.cpp source/stage.hpp source/profiles.hpp | $(OUT)
 	$(PREFIX)g++ $(CXXFLAGS) -c $< -o $@
 $(OUT)/plugin_runtime.o: $(KAIHEN)/libkaihen/source/plugin_runtime.cpp | $(OUT)
 	$(PREFIX)g++ $(CXXFLAGS) -c $< -o $@

@@ -153,7 +153,7 @@ bool main(const Bytes& original, const Bytes& patch, Bytes& output, Hash hash) {
             (i && uint64_t(parts[i-1].address) + parts[i-1].size > parts[i].address))
             return false;
     }
-    output.reserve(40373353);
+    output.reserve(original.size() + 12 * 1024 * 1024);
     output.assign(original.begin(), original.begin() + Header);
     put32(output.data() + 12, (get32(output.data() + 12) & ~0x87u) | 0x38u);
     put32(output.data() + 12, get32(output.data() + 12) & ~0x40u);

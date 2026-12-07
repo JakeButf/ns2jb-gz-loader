@@ -7,7 +7,7 @@ OUT := build
 OUTPUT := $(OUT)/$(TARGET)
 APP_TITLE := Sloperina GZ
 APP_AUTHOR := Local launcher
-APP_VERSION := 0.2.0
+APP_VERSION := 0.3.0
 APP_ICON := $(LIBNX)/default_icon.jpg
 PREFIX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
@@ -31,10 +31,10 @@ all: $(OUTPUT).nro
 $(OUT):
 	mkdir -p $@
 
-$(OUT)/main.o: source/main.cpp source/package.hpp ../plugin/source/protocol.hpp | $(OUT)
+$(OUT)/main.o: source/main.cpp source/package.hpp ../plugin/source/protocol.hpp ../plugin/source/profiles.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
-$(OUT)/package.o: source/package.cpp source/package.hpp source/nso_transform.hpp | $(OUT)
+$(OUT)/package.o: source/package.cpp source/package.hpp source/nso_transform.hpp ../plugin/source/profiles.hpp | $(OUT)
 	$(PREFIX)g++ $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 $(OUT)/nso_transform.o: source/nso_transform.cpp source/nso_transform.hpp | $(OUT)

@@ -1,15 +1,16 @@
-"""Package the public SD files for v0.2.0. Never include game CodeFS files."""
+"""Package the public SD files for v0.3.0. Never include game CodeFS files."""
 from pathlib import Path
 import hashlib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-NAME = "sloperina-stock-kaihen-v0.2.0.zip"
+NAME = "sloperina-stock-kaihen-v0.3.0.zip"
 FILES = {
     "kaihen/plugins/sloperina-loader.nso": ROOT / "updates/sloperina-loader.nso",
     "kaihen/sloperina-gz/subsdk1": ROOT / "updates/subsdk1",
     "kaihen/sloperina-gz/oot-1.0.0.ips": ROOT / "launcher/assets/oot-1.0.0.ips",
+    "kaihen/sloperina-gz/oot-1.1.1.ips": ROOT / "launcher/assets/oot-1.1.1.ips",
     "switch/sloperina-gz.nro": ROOT / "updates/sloperina-gz.nro",
     "README.md": ROOT / "README.md",
     "LICENSE": ROOT / "LICENSE",
@@ -17,12 +18,13 @@ FILES = {
 EXPECTED = {
     "kaihen/sloperina-gz/subsdk1": "790c8a3babbc46f95f6cd0af577be44c8376900ae32d88aa2b39fbc26b3550e3",
     "kaihen/sloperina-gz/oot-1.0.0.ips": "32ea32ea443932602645930ee398b68d023eb21ba34f003fd7c5ef515ace3b3a",
+    "kaihen/sloperina-gz/oot-1.1.1.ips": "45592265b2e5c834228b784f64150d0fad38c1315bd2f36c50f9f8e3e1f4a3de",
 }
 
 
 def main() -> None:
     manifest = (ROOT / "updates/stable.txt").read_text(encoding="ascii")
-    if "version=2026120700\n" not in manifest:
+    if "version=2026120701\n" not in manifest:
         raise ValueError("Update manifest has the wrong release version")
     for name, path in FILES.items():
         data = path.read_bytes()

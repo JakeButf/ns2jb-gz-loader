@@ -8,15 +8,24 @@ import hashlib
 from pathlib import Path
 import struct
 
-FILES = (
-    ("main", 40373353, "b35ae2153feceacda5e9072322324b9a93bac3283fa572955b84b5878ad790b9"),
-    ("main.npdm", 1828, "1991747d18bc9f3cdc0e5dc9e63ff00a0a28e557b5771bc5b2f4d1b104226096"),
-    ("rtld", 10521, "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803"),
-    ("sdk", 7834834, "133e67916e46792d24cb0b628a10a8df293387f23ea7ffbdb3d4582c57a61268"),
-    ("subsdk0", 533397, "0b63d94da127456f7ecc9cf598f9896e235c3645386866348cdee05097ae0160"),
-    ("subsdk1", None, None),
-)
-BUILD_ID = bytes.fromhex("33fa6c2c23848282a77e8b88a0a93f4887c55920000000000000000000000000")
+PROFILES = {
+    bytes.fromhex("33fa6c2c23848282a77e8b88a0a93f4887c55920000000000000000000000000"): (
+        ("main", 40373353, "b35ae2153feceacda5e9072322324b9a93bac3283fa572955b84b5878ad790b9"),
+        ("main.npdm", 1828, "1991747d18bc9f3cdc0e5dc9e63ff00a0a28e557b5771bc5b2f4d1b104226096"),
+        ("rtld", 10521, "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803"),
+        ("sdk", 7834834, "133e67916e46792d24cb0b628a10a8df293387f23ea7ffbdb3d4582c57a61268"),
+        ("subsdk0", 533397, "0b63d94da127456f7ecc9cf598f9896e235c3645386866348cdee05097ae0160"),
+        ("subsdk1", None, None),
+    ),
+    bytes.fromhex("e0f3ccfaf50065ae4ea01eb5aeb13b1a45da3348000000000000000000000000"): (
+        ("main", 40534332, "84e4c5e0b067116a6f5cb68dc4a53a61e9107a797fd86cfe5f927468c997fd56"),
+        ("main.npdm", 1828, "94c154d83cbaca00d092958cc2b3a0494d7308fe49de8cb33ece7e9e67303ea7"),
+        ("rtld", 10524, "219f25ef4a64a704e86dacfeb25d9e8977045f2145e629268b94baf34d5e0bbe"),
+        ("sdk", 7833714, "d25b868a051fedd4c8d5f1055a4330586d36e82fbe49587ab1ed2350a7a43ce2"),
+        ("subsdk0", 533396, "0d32c4bdbcfcfa1c4110c37eff18eaf70061a55090b7fedc741a2e37224065ba"),
+        ("subsdk1", None, None),
+    ),
+}
 
 
 def verify(directory: Path) -> str:
@@ -24,7 +33,8 @@ def verify(directory: Path) -> str:
     if len(descriptor) != 160:
         raise ValueError("Invalid descriptor length")
     magic, version, size, module_size = struct.unpack_from("<8sIIQ", descriptor)
-    if (magic, version, size) != (b"SLPUPD1\0", 1, 160) or descriptor[88:120] != BUILD_ID or any(descriptor[120:]):
+    files = PROFILES.get(descriptor[88:120])
+    if (magic, version, size) != (b"SLPUPD1\0", 1, 160) or files is None or any(descriptor[120:]):
         raise ValueError("Invalid descriptor")
     module_hash = descriptor[24:56].hex()
     package_hash = descriptor[56:88].hex()
@@ -37,7 +47,7 @@ def verify(directory: Path) -> str:
     if data_start > len(package):
         raise ValueError("Invalid string table")
     end = data_start
-    for index, (name, expected_size, expected_hash) in enumerate(FILES):
+    for index, (name, expected_size, expected_hash) in enumerate(files):
         offset, size, name_offset, reserved = struct.unpack_from("<QQII", package, 16 + 24 * index)
         name_start = 160 + name_offset
         start = data_start + offset

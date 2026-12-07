@@ -19,8 +19,9 @@ OoT launch uses it. The launcher makes the package from the user's own
 installed game; the package never ships in the public repo.
 
 The launcher checks the installed game through HEN's public `GetLoaderRoot`
-command. For OoT 1.0.0, it decodes the original ZBIC `main`, applies the pinned
-IPS to its mapped image, encodes the patched NSO, adds the other pinned game
+command. It identifies OoT 1.0.0 or 1.1.1 from the original `main` header and
+NPDM, decodes the ZBIC `main`, applies that build's pinned IPS to its mapped
+image, encodes the patched NSO, adds the other pinned game
 members and the public Sloperina module, then writes `current.bin` and the
 SHA-named private package on the SD card. It verifies the resulting package
 before asking the plugin to stage it. The update prompt fetches public plugin,
@@ -40,6 +41,7 @@ written by this plugin. `Cancel` verifies the same marker before removal.
 The plugin publishes its service before mounting the SD card, so a temporary
 mount failure does not make the plugin disappear. Only `sloperina-loader.nso`
 belongs in `/kaihen/plugins`; the game module stays in `/kaihen/sloperina-gz/`.
-The deterministic `main` transform and PFS0 layout reproduce the pinned local
-OoT 1.0.0 fixture byte for byte. Console launch behavior requires a console
-check after installation.
+The deterministic `main` transform reproduces the pinned local OoT 1.0.0 and
+1.1.1 outputs. The complete 1.0.0 PFS0 package matches the reference byte for
+byte, and both versions pass the private package verifier. Console launch
+behavior remains to be checked on the target setup.

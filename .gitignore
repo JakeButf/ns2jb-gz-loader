@@ -8,11 +8,14 @@ dist/
 *.nso
 *.ips
 !launcher/assets/oot-1.0.0.ips
+!launcher/assets/oot-1.1.1.ips
 *.bin
 *.zip
 *.log
 *.keys
 current.bin
+__pycache__/
+*.pyc
 validation/
 *.lst
 !updates/

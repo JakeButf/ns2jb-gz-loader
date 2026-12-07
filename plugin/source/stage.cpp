@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "stage.hpp"
+#include "profiles.hpp"
 #include <switch.h>
 #include <switch/crypto/sha256.h>
 #include <cerrno>
@@ -21,17 +22,6 @@ constexpr char Destination[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp
 constexpr char Temp[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp.tmp";
 constexpr char Backup[] = "sdmc:/kaihen/sloperina-gz/layeredfs-previous.nsp";
 constexpr u64 MaxPackage = 96ull * 1024 * 1024;
-constexpr char BuildId[] = "33fa6c2c23848282a77e8b88a0a93f4887c55920000000000000000000000000";
-struct FileSpec { const char* name; u64 size; const char* sha; };
-constexpr FileSpec Pinned[] = {
-    {"main", 40373353, "b35ae2153feceacda5e9072322324b9a93bac3283fa572955b84b5878ad790b9"},
-    {"main.npdm", 1828, "1991747d18bc9f3cdc0e5dc9e63ff00a0a28e557b5771bc5b2f4d1b104226096"},
-    {"rtld", 10521, "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803"},
-    {"sdk", 7834834, "133e67916e46792d24cb0b628a10a8df293387f23ea7ffbdb3d4582c57a61268"},
-    {"subsdk0", 533397, "0b63d94da127456f7ecc9cf598f9896e235c3645386866348cdee05097ae0160"},
-    {"subsdk1", 0, nullptr},
-};
-static_assert(sizeof(Pinned)/sizeof(Pinned[0]) == 6);
 struct Descriptor {
     char magic[8];
     u32 version, size;
@@ -83,20 +73,20 @@ bool hashFile(const char* path, u64 limit, u8 (&out)[32], u64* length = nullptr)
     if (ok) { sha256ContextGetHash(&sha,out); if (length) *length = size; }
     return ok;
 }
-bool readDescriptor(Descriptor& value) {
+bool readDescriptor(Descriptor& value, const sloperina_profile::Profile*& profile) {
     FILE* f = std::fopen(Current,"rb");
     if (!f) return false;
     bool ok = std::fread(&value,1,sizeof(value),f) == sizeof(value) && std::fgetc(f) == EOF;
     std::fclose(f);
-    u8 build[32];
-    if (!parseHex(BuildId,build)) return false;
+    profile = sloperina_profile::forBuild(value.build_id);
     if (!ok || std::memcmp(value.magic,"SLPUPD1",8) || value.version != 1 ||
         value.size != sizeof(value) || value.module_size < 0x100 ||
-        value.module_size > 16ull*1024*1024 || std::memcmp(value.build_id,build,32)) return false;
+        value.module_size > 16ull*1024*1024 || !profile) return false;
     for (u8 byte : value.reserved) if (byte) return false;
     return true;
 }
-bool parsePackage(FILE* source, u64 total, const Descriptor& descriptor, Member (&members)[6]) {
+bool parsePackage(FILE* source, u64 total, const Descriptor& descriptor,
+                  const sloperina_profile::Profile& profile, Member (&members)[6]) {
     if (total < 160 || std::fseek(source,0,SEEK_SET) || std::fread(buffer,1,160,source) != 160 ||
         std::memcmp(buffer,"PFS0",4) || read32(buffer+4) != 6) return false;
     const u32 string_size = read32(buffer+8);
@@ -109,27 +99,29 @@ bool parsePackage(FILE* source, u64 total, const Descriptor& descriptor, Member 
         const u8* entry = buffer+16+24*i;
         const u64 offset = read64(entry), size = read64(entry+8);
         const u32 name_offset = read32(entry+16);
-        const size_t name_size = std::strlen(Pinned[i].name)+1;
+        const auto& pinned = profile.members[i];
+        const size_t name_size = std::strlen(pinned.name)+1;
         const u64 begin = data+offset;
         if (read32(entry+20) || name_offset > string_size || name_size > string_size-name_offset ||
-            std::memcmp(names+name_offset,Pinned[i].name,name_size) ||
+            std::memcmp(names+name_offset,pinned.name,name_size) ||
             offset > total-data || begin < end || begin-end > 15 || begin%16 || size > total-begin) return false;
         u8 gap[16] = {};
         if (std::fseek(source,static_cast<long>(end),SEEK_SET) ||
             std::fread(gap,1,static_cast<size_t>(begin-end),source) != begin-end) return false;
         for (size_t j=0; j<begin-end; ++j) if (gap[j]) return false;
-        if (i < 5 && size != Pinned[i].size) return false;
+        if (i < 5 && size != pinned.size) return false;
         if (i == 5 && size != descriptor.module_size) return false;
         members[i].begin = begin;
         members[i].size = size;
         if (i < 5) {
-            if (!parseHex(Pinned[i].sha,members[i].expected)) return false;
+            if (!parseHex(pinned.sha,members[i].expected)) return false;
         } else std::memcpy(members[i].expected,descriptor.module_sha,32);
         end = begin+size;
     }
     return end == total;
 }
-Result stage(const Descriptor& descriptor, u64& processed, u64& total) {
+Result stage(const Descriptor& descriptor, const sloperina_profile::Profile& profile,
+             u64& processed, u64& total) {
     const std::string source_path = std::string(PrivateDir)+hexString(descriptor.package_sha)+".nsp";
     FILE* source = std::fopen(source_path.c_str(),"rb");
     if (!source) return IoError;
@@ -137,7 +129,7 @@ Result stage(const Descriptor& descriptor, u64& processed, u64& total) {
     long length = ok ? std::ftell(source) : -1;
     if (length < 160 || static_cast<u64>(length) > MaxPackage) ok = false;
     Member members[6] = {};
-    if (ok) ok = parsePackage(source,static_cast<u64>(length),descriptor,members);
+    if (ok) ok = parsePackage(source,static_cast<u64>(length),descriptor,profile,members);
     if (!ok || std::fseek(source,0,SEEK_SET)) { std::fclose(source); return Invalid; }
     total = static_cast<u64>(length);
     if (!makeDir("sdmc:/kaihen/contents") ||
@@ -229,8 +221,9 @@ Result publish(const Descriptor& descriptor) {
 Result prepare(u64& processed, u64& total) {
     processed = total = 0;
     Descriptor descriptor = {};
-    if (!readDescriptor(descriptor)) return Invalid;
-    Result rc = stage(descriptor,processed,total);
+    const sloperina_profile::Profile* profile = nullptr;
+    if (!readDescriptor(descriptor,profile)) return Invalid;
+    Result rc = stage(descriptor,*profile,processed,total);
     if (R_FAILED(rc)) return rc;
     rc = publish(descriptor);
     if (R_FAILED(rc)) std::remove(Temp);
