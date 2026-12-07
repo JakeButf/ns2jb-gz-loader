@@ -10,7 +10,7 @@ import struct
 
 PROFILES = {
     bytes.fromhex("33fa6c2c23848282a77e8b88a0a93f4887c55920000000000000000000000000"): (
-        ("main", 40373353, "b35ae2153feceacda5e9072322324b9a93bac3283fa572955b84b5878ad790b9"),
+        ("main", None, None),
         ("main.npdm", 1828, "1991747d18bc9f3cdc0e5dc9e63ff00a0a28e557b5771bc5b2f4d1b104226096"),
         ("rtld", 10521, "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803"),
         ("sdk", 7834834, "133e67916e46792d24cb0b628a10a8df293387f23ea7ffbdb3d4582c57a61268"),
@@ -18,7 +18,7 @@ PROFILES = {
         ("subsdk1", None, None),
     ),
     bytes.fromhex("e0f3ccfaf50065ae4ea01eb5aeb13b1a45da3348000000000000000000000000"): (
-        ("main", 40534332, "84e4c5e0b067116a6f5cb68dc4a53a61e9107a797fd86cfe5f927468c997fd56"),
+        ("main", None, None),
         ("main.npdm", 1828, "94c154d83cbaca00d092958cc2b3a0494d7308fe49de8cb33ece7e9e67303ea7"),
         ("rtld", 10524, "219f25ef4a64a704e86dacfeb25d9e8977045f2145e629268b94baf34d5e0bbe"),
         ("sdk", 7833714, "d25b868a051fedd4c8d5f1055a4330586d36e82fbe49587ab1ed2350a7a43ce2"),
@@ -34,7 +34,8 @@ def verify(directory: Path) -> str:
         raise ValueError("Invalid descriptor length")
     magic, version, size, module_size = struct.unpack_from("<8sIIQ", descriptor)
     files = PROFILES.get(descriptor[88:120])
-    if (magic, version, size) != (b"SLPUPD1\0", 1, 160) or files is None or any(descriptor[120:]):
+    if ((magic, version, size) != (b"SLPUPD1\0", 1, 160) or files is None or
+            not any(descriptor[120:152]) or any(descriptor[152:])):
         raise ValueError("Invalid descriptor")
     module_hash = descriptor[24:56].hex()
     package_hash = descriptor[56:88].hex()
@@ -57,10 +58,16 @@ def verify(directory: Path) -> str:
             raise ValueError(f"Invalid {name} name")
         if start < end or start-end > 15 or start % 16 or any(package[end:start]) or start+size > len(package):
             raise ValueError(f"Invalid {name} range")
-        if size != (module_size if index == 5 else expected_size):
+        if index == 5 and size != module_size:
+            raise ValueError(f"Invalid {name} size")
+        if index != 5 and expected_size is not None and size != expected_size:
             raise ValueError(f"Invalid {name} size")
         digest = hashlib.sha256(package[start:start+size]).hexdigest()
-        if digest != (module_hash if index == 5 else expected_hash):
+        if index == 0:
+            if (size < 0x100 or package[start:start+4] != b"NSO0" or
+                    package[start+0x40:start+0x60] != descriptor[88:120]):
+                raise ValueError("Invalid patched main header")
+        elif digest != (module_hash if index == 5 else expected_hash):
             raise ValueError(f"Invalid {name} hash")
         end = start + size
     if end != len(package):

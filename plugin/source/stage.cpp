@@ -17,6 +17,7 @@ constexpr Result IoError = MAKERESULT(Module_Libnx, LibnxError_IoError);
 constexpr Result Conflict = MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
 constexpr char PrivateDir[] = "sdmc:/kaihen/sloperina-gz/";
 constexpr char Current[] = "sdmc:/kaihen/sloperina-gz/current.bin";
+constexpr char PatchDir[] = "sdmc:/kaihen/sloperina-gz/";
 constexpr char Active[] = "sdmc:/kaihen/sloperina-gz/layeredfs-active.bin";
 constexpr char Destination[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp";
 constexpr char Temp[] = "sdmc:/kaihen/contents/0400486024dec000/exefs.nsp.tmp";
@@ -82,7 +83,13 @@ bool readDescriptor(Descriptor& value, const sloperina_profile::Profile*& profil
     if (!ok || std::memcmp(value.magic,"SLPUPD1",8) || value.version != 1 ||
         value.size != sizeof(value) || value.module_size < 0x100 ||
         value.module_size > 16ull*1024*1024 || !profile) return false;
-    for (u8 byte : value.reserved) if (byte) return false;
+    for (size_t i = 32; i < sizeof(value.reserved); ++i)
+        if (value.reserved[i]) return false;
+    const std::string patch_path = std::string(PatchDir) + profile->patch_file;
+    u8 patch_sha[32] = {};
+    u64 patch_size = 0;
+    if (!hashFile(patch_path.c_str(), 4096, patch_sha, &patch_size) ||
+        patch_size < 9 || std::memcmp(patch_sha, value.reserved, 32)) return false;
     return true;
 }
 bool parsePackage(FILE* source, u64 total, const Descriptor& descriptor,
@@ -109,13 +116,21 @@ bool parsePackage(FILE* source, u64 total, const Descriptor& descriptor,
         if (std::fseek(source,static_cast<long>(end),SEEK_SET) ||
             std::fread(gap,1,static_cast<size_t>(begin-end),source) != begin-end) return false;
         for (size_t j=0; j<begin-end; ++j) if (gap[j]) return false;
-        if (i < 5 && size != pinned.size) return false;
+        if (i > 0 && i < 5 && size != pinned.size) return false;
+        if (i == 0) {
+            u8 main_header[0x100] = {};
+            if (size < 0x100 || size > MaxPackage ||
+                std::fseek(source, static_cast<long>(begin), SEEK_SET) ||
+                std::fread(main_header, 1, sizeof(main_header), source) != sizeof(main_header) ||
+                std::memcmp(main_header, "NSO0", 4) ||
+                std::memcmp(main_header+0x40, descriptor.build_id, 32)) return false;
+        }
         if (i == 5 && size != descriptor.module_size) return false;
         members[i].begin = begin;
         members[i].size = size;
-        if (i < 5) {
+        if (i > 0 && i < 5) {
             if (!parseHex(pinned.sha,members[i].expected)) return false;
-        } else std::memcpy(members[i].expected,descriptor.module_sha,32);
+        } else if (i == 5) std::memcpy(members[i].expected,descriptor.module_sha,32);
         end = begin+size;
     }
     return end == total;
@@ -162,7 +177,7 @@ Result stage(const Descriptor& descriptor, const sloperina_profile::Profile& pro
     if (!ok) { std::remove(Temp); return IoError; }
     u8 digest[32]; sha256ContextGetHash(&whole,digest);
     if (std::memcmp(digest,descriptor.package_sha,32)) ok = false;
-    for (size_t i=0; i<6; ++i) {
+    for (size_t i=1; i<6; ++i) {
         sha256ContextGetHash(&files[i],digest);
         if (std::memcmp(digest,members[i].expected,32)) ok = false;
     }

@@ -1,11 +1,11 @@
-"""Package the public SD files for v0.5.1. Never include game CodeFS files."""
+"""Package the public SD files for v0.5.2. Never include game CodeFS files."""
 from pathlib import Path
 import hashlib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-NAME = "sloperina-stock-kaihen-v0.5.1.zip"
+NAME = "sloperina-stock-kaihen-v0.5.2.zip"
 FILES = {
     "kaihen/sloperina-gz/subsdk1": ROOT / "updates/official/subsdk1",
     "kaihen/sloperina-gz/oot-1.0.0.ips": ROOT / "updates/official/oot-1.0.0.ips",
@@ -26,7 +26,7 @@ EXPECTED = {
 
 def main() -> None:
     manifest = (ROOT / "updates/official/stable.txt").read_text(encoding="ascii")
-    if "version=20261207040000\n" not in manifest:
+    if "version=20261207050000\n" not in manifest:
         raise ValueError("Update manifest has the wrong release version")
     for name, path in FILES.items():
         data = path.read_bytes()
