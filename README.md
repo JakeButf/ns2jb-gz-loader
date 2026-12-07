@@ -22,10 +22,8 @@ exploit starts it.
    | `/kaihen/sloperina-gz/oot-1.1.1.ips` | Patch selected for OoT 1.1.1 |
    | `/switch/sloperina-gz.nro` | Launcher |
 
-4. Remove any `sloperina-module-*.nso` or `subsdk1` that you previously copied
-   into `/kaihen/plugins/`. Those are game modules, **not** kaiHEN plugins.
-   Restart kaiHEN so it loads the new plugin.
-5. Open the Sloperina GZ launcher from the OoT homebrew menu and press **A**.
+4. Restart kaiHEN so it loads the new plugin.
+5. Open the GZ launcher from the homebrew menu and press **A**.
    It detects the game version, reads your installed OoT files, applies the
    matching patch to the decoded `main`, creates the private package on the SD
    card, verifies it, and arms the next normal OoT launch. The first build may
