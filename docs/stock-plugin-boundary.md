@@ -41,4 +41,6 @@ package verifier has passed against the existing OoT 1.0.0 release.
 
 Console validation is still needed to confirm plugin startup, Loader inspection,
 LayeredFS handoff, and in-game initialization on the intended stock kaiHEN
-build. The public update channel remains disabled until then.
+build. The public update channel serves the current release, but this
+repository does not yet provide a public way to create the required private
+package for a new install.

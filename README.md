@@ -1,5 +1,18 @@
 # Sloperina GZ loader for stock kaiHEN
 
+## Current status
+
+This release is **not a complete first-time installer**. The launcher does not
+create `current.bin` or the SHA-named `.nsp`, and this repository does not yet
+provide a public tool to build them from your own OoT files. You cannot finish
+a fresh installation using only the release downloads. Console reports of
+plugin startup failure on Civ7 setups are under investigation.
+
+Only `sloperina-loader.nso` from the ZIP belongs in `/kaihen/plugins`.
+`sloperina-module-v0.0.10.nso` is a game module for assembling the private
+package. It is **not** a kaiHEN plugin. Remove it from `/kaihen/plugins` if you
+copied it there, then restart kaiHEN.
+
 This repository contains a kaiHEN **plugin** and a homebrew launcher. It does
 not replace or modify kaiHEN HEN, bootstrap, or any exploit.
 
@@ -25,6 +38,10 @@ to a compressed `main` file.
 
 ## Install the first release
 
+These steps require a private package that you have already assembled from
+your own OoT 1.0.0 game. The release does not provide a way to create one.
+OoT 1.1.1 is not supported by this loader.
+
 Download `sloperina-stock-kaihen-v0.1.0.zip` from the release and copy its
 `kaihen/` and `switch/` folders to the SD root. It installs
 `/kaihen/plugins/sloperina-loader.nso` and `/switch/sloperina-gz.nro`.
@@ -40,6 +57,14 @@ from **your own OoT 1.0.0 game** in `/kaihen/sloperina-gz/`. Run
 `python3 tools/verify_private_package.py <package-directory>` before copying
 the private package. The release does not contain game files, a private
 package, or a tool to extract your game. Restart kaiHEN to load the plugin.
+
+If the launcher says `Plugin unavailable` immediately, this is before its game
+or private-package check. Confirm that the ZIP's `sloperina-loader.nso` is the
+only Sloperina file in `/kaihen/plugins`, restart kaiHEN, and inspect
+`/kaihen/plugin-status.txt`. Report the Sloperina line from that file and your
+kaiHEN build. The current launcher also uses this label for a failed game
+check after pressing `A`; `0x00001759` at that point can mean the installed OoT
+build failed the pinned 1.0.0 check.
 
 Open the launcher from the OoT homebrew menu and press `A` to check and arm.
 Close OoT from HOME and open it normally. The plugin remains armed until `B`
